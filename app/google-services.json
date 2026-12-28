@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "166680782576",
+    "project_id": "com-manasaty-app",
+    "storage_bucket": "com-manasaty-app.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:166680782576:android:233cd88eb6a0faa6a84435",
+        "android_client_info": {
+          "package_name": "com.manasaty.app"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyB3bEIbjlu3VgJ41yHzTjQTC3KpdYoUlO0"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
