@@ -35,9 +35,20 @@ public class Account extends Activity {
         s.setFillViewport(true);
         s.setBackgroundColor(Ui.dark(this) ? 0xFF0F172A : 0xFFF8FAFC);
         setContentView(auth.getCurrentUser() == null ? s : Ui.frame(this, s, 1));
-        box.addView(Ui.hero(this, title));
+        Ui.header(box, title);
+        if (me != null && me.getString("photo") != null && !me.getString("photo").isEmpty()) box.addView(Ui.avatar(this, me.getString("photo"), 220));
         box.setAlpha(0); box.animate().alpha(1).setDuration(350);
     }
+    private String photo = "";
+    private ImageView preview;
+    private boolean saveNow;
+    private void photoPicker(String current, boolean now) {
+        photo = current == null ? "" : current; saveNow = now;
+        preview = Ui.avatar(this, photo, 260);
+        box.addView(preview);
+        card("📷 اختار صورة", 0xFF64748B, 0xFF64748B, this::pick);
+    }
+    private void pick() { startActivityForResult(new Intent(Intent.ACTION_GET_CONTENT).setType("image/*"), 7); }
     private void text(String s, int size) {
         TextView v = new TextView(this); v.setText(s); v.setTextSize(size); v.setPadding(8, 12, 8, 12); box.addView(v);
     }
@@ -83,14 +94,16 @@ public class Account extends Activity {
         button("حاول تاني", this::load);
         button("خروج", this::logout);
     }
-    private void logout() { auth.signOut(); login(); }
+    private void logout() { auth.signOut(); me = null; login(); }
 
     private void login() {
-        page("تسجيل الدخول");
+        page("منصاتي");
+        text("🎓📚\nتسجيل الدخول", 28);
+        ((TextView) box.getChildAt(box.getChildCount() - 1)).setGravity(android.view.Gravity.CENTER);
         EditText phone = input("رقم الهاتف", InputType.TYPE_CLASS_PHONE);
         EditText pass = input("كلمة السر (6 على الأقل)", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
         for (boolean isNew : new boolean[]{false, true})
-            button(isNew ? "حساب جديد" : "دخول", () -> {
+            card(isNew ? "حساب جديد" : "دخول", isNew ? 0xFF64748B : 0xFF2563EB, 0xFF7C3AED, () -> {
                 String p = val(phone), w = val(pass);
                 if (!p.matches("01[0-9]{9}") || w.length() < 6) { toast("اكتب رقم صحيح وكلمة سر من 6"); return; }
                 String mail = p + "@manasaty.app";
@@ -101,9 +114,9 @@ public class Account extends Activity {
 
     private void signup() {
         page("اختار نوع الحساب");
-        button("طالب", () -> form("student"));
-        button("مدرس", () -> form("teacher"));
-        button("سكرتيرة", () -> form("secretary"));
+        card("🎓  طالب", 0xFF334155, 0xFF334155, () -> form("student"));
+        card("👨‍🏫  مدرس", 0xFF334155, 0xFF334155, () -> form("teacher"));
+        card("📋  سكرتيرة", 0xFF334155, 0xFF334155, () -> form("secretary"));
         button("خروج", this::logout);
     }
     private void form(String role) {
@@ -111,6 +124,15 @@ public class Account extends Activity {
         boolean st = role.equals("student");
         EditText name = input(st ? "الاسم رباعي" : "الاسم", InputType.TYPE_CLASS_TEXT);
         EditText parent = st ? input("رقم ولي الأمر", InputType.TYPE_CLASS_PHONE) : null;
+        photoPicker("", false);
+        RadioGroup gender = new RadioGroup(this);
+        gender.setOrientation(LinearLayout.HORIZONTAL);
+        for (String g : new String[]{"ذكر", "أنثى"}) {
+            RadioButton rb = new RadioButton(this);
+            rb.setId(android.view.View.generateViewId()); rb.setText(g); rb.setPadding(16, 16, 48, 16);
+            gender.addView(rb);
+        }
+        Ui.add(box, gender);
         Map<String, Object> m = new HashMap<>();
         m.put("role", role); m.put("approved", false); m.put("group", "");
         m.put("phone", auth.getCurrentUser().getEmail().split("@")[0]);
@@ -119,7 +141,10 @@ public class Account extends Activity {
             if (val(name).isEmpty() || st && (val(name).split("\\s+").length < 4 || !val(parent).matches("01[0-9]{9}"))) {
                 toast(st ? "اكتب الاسم رباعي ورقم ولي أمر صحيح" : "اكتب الاسم"); return;
             }
-            m.put("name", val(name));
+            RadioButton picked = gender.findViewById(gender.getCheckedRadioButtonId());
+            if (picked == null) { toast("اختار ذكر أو أنثى"); return; }
+            m.put("gender", picked.getText().toString());
+            m.put("name", val(name)); m.put("photo", photo);
             if (st) m.put("parent", val(parent));
             db.collection("users").document(auth.getUid()).set(m).addOnSuccessListener(x -> load()).addOnFailureListener(this::fail);
         };
@@ -160,6 +185,7 @@ public class Account extends Activity {
             button("➕ إضافة مدرس", this::addTeacher);
             text("وري الكود ده للمدرس أو السكرتيرة عند الحضور", 16);
             qr("S:");
+            button("🖼 تغيير صورتي", () -> { saveNow = true; pick(); });
             card("خروج", 0xFF64748B, 0xFF475569, this::logout);
         }).addOnFailureListener(this::fail);
     }
@@ -228,7 +254,7 @@ public class Account extends Activity {
             card("📷 مسح كود (تسجيل حضور)", 0xFF10B981, 0xFF0EA5E9, this::scan);
             for (DocumentSnapshot g : q) {
                 String head = g.getString("name") + " | " + g.getString("grade") + " | " + g.getLong("count") + "/" + g.getLong("max") + "\n" + schedule(g);
-                int from = 0xFF4F46E5, to = 0xFF7C3AED;
+                int from = 0xFF334155, to = 0xFF334155;
                 if (onDay(g, Calendar.getInstance())) {
                     int n = mins(now()), a = mins(g.getString("from")), b = mins(g.getString("to"));
                     if (n < a) head += "\n⏳ تبدأ بعد " + span(a - n);
@@ -242,6 +268,7 @@ public class Account extends Activity {
                 button("📘 إضافة صف", this::newGrade);
                 button("🔗 ربط سكرتيرة", this::scan);
             }
+            button("🖼 تغيير صورتي", () -> { saveNow = true; pick(); });
             card("خروج", 0xFF64748B, 0xFF475569, this::logout);
             timer.postDelayed(this::load, 60000);
         }).addOnFailureListener(this::fail);
@@ -268,18 +295,37 @@ public class Account extends Activity {
                 for (DocumentSnapshot e : absent) card(e.getString("name") + "\n📞 ولي الأمر: " + e.getString("parent"), 0xFF334155, 0xFF1E293B,
                     () -> startActivity(new Intent(Intent.ACTION_DIAL, android.net.Uri.parse("tel:" + e.getString("parent")))));
             } else text("الغياب بيظهر بعد ميعاد نهاية المحاضرة", 16);
+            if ("teacher".equals(str("role"))) {
+                button("✏️ تعديل المجموعة", () -> groupForm(g.getString("grade"), g));
+                card("🗑 حذف المجموعة", 0xFFEF4444, 0xFFBE123C, () -> new AlertDialog.Builder(this)
+                    .setMessage("تحذف " + g.getString("name") + "؟ الطلاب هيرجعوا بدون مجموعة")
+                    .setPositiveButton("حذف", (d, w) -> {
+                        WriteBatch batch = db.batch();
+                        for (DocumentSnapshot e : q) batch.update(e.getReference(), "group", "", "joined", "");
+                        batch.delete(g.getReference());
+                        batch.commit().addOnSuccessListener(x -> load()).addOnFailureListener(this::fail);
+                    }).setNegativeButton("إلغاء", null).show());
+            }
             button("رجوع", this::load);
         }).addOnFailureListener(this::fail);
     }
     private void newGroup() {
         db.collection("users").document(str("teacherId")).get().addOnSuccessListener(t -> {
             List<String> grades = (List<String>) t.get("grades");
-            choose("الصف", grades == null ? new ArrayList<>() : grades, i -> {
-                page("مجموعة " + grades.get(i));
+            choose("الصف", grades == null ? new ArrayList<>() : grades, i -> groupForm(grades.get(i), null));
+        }).addOnFailureListener(this::fail);
+    }
+    private void groupForm(String grade, DocumentSnapshot old) {
+                page("مجموعة " + grade);
                 EditText name = input("اسم المجموعة", InputType.TYPE_CLASS_TEXT);
                 EditText max = input("أقصى عدد", InputType.TYPE_CLASS_NUMBER);
                 boolean[] sel = new boolean[7];
                 String[] time = {"", ""};
+                if (old != null) {
+                    name.setText(old.getString("name")); max.setText(String.valueOf(old.getLong("max")));
+                    for (int d = 0; d < 7; d++) { Calendar c = Calendar.getInstance(); c.set(Calendar.DAY_OF_WEEK, d + 1); sel[d] = onDay(old, c); }
+                    if (old.getString("from") != null) { time[0] = old.getString("from"); time[1] = old.getString("to"); }
+                }
                 button("📅 أيام المجموعة", () -> new AlertDialog.Builder(this).setTitle("الأيام")
                     .setMultiChoiceItems(DAYS, sel, (d, w, on) -> sel[w] = on).setPositiveButton("تم", null).show());
                 for (int k = 0; k < 2; k++) {
@@ -294,17 +340,26 @@ public class Account extends Activity {
                     if (val(name).isEmpty() || !val(max).matches("[1-9][0-9]{0,3}") || days.isEmpty()
                         || time[0].isEmpty() || time[1].compareTo(time[0]) <= 0) { toast("كمّل البيانات والمواعيد صح"); return; }
                     Map<String, Object> m = new HashMap<>();
-                    m.put("teacherId", str("teacherId")); m.put("grade", grades.get(i)); m.put("name", val(name));
-                    m.put("max", Integer.parseInt(val(max))); m.put("count", 0);
+                    m.put("name", val(name));
+                    m.put("max", Integer.parseInt(val(max)));
                     m.put("days", days); m.put("from", time[0]); m.put("to", time[1]);
-                    db.collection("groups").add(m).addOnSuccessListener(x -> load()).addOnFailureListener(this::fail);
+                    if (old != null && Integer.parseInt(val(max)) < old.getLong("count")) { toast("العدد أقل من الطلاب المسجلين"); return; }
+                    if (old == null) { m.put("teacherId", str("teacherId")); m.put("grade", grade); m.put("count", 0); }
+                    (old == null ? db.collection("groups").add(m) : old.getReference().update(m)).addOnSuccessListener(x -> load()).addOnFailureListener(this::fail);
                 });
                 button("رجوع", this::load);
-            });
-        }).addOnFailureListener(this::fail);
     }
     private void scan() { new IntentIntegrator(this).setOrientationLocked(false).setBeepEnabled(true).initiateScan(); }
     @Override protected void onActivityResult(int rq, int rs, Intent data) {
+        if (rq == 7) {
+            if (rs != RESULT_OK || data == null) return;
+            try {
+                photo = Ui.encode(this, data.getData());
+                if (saveNow) me.getReference().update("photo", photo).addOnSuccessListener(x -> load()).addOnFailureListener(this::fail);
+                else preview.setImageBitmap(((android.graphics.drawable.BitmapDrawable) Ui.avatar(this, photo, 1).getDrawable()).getBitmap());
+            } catch (Exception e) { fail(e); }
+            return;
+        }
         IntentResult r = IntentIntegrator.parseActivityResult(rq, rs, data);
         if (r == null || r.getContents() == null) return;
         String code = r.getContents();
@@ -347,8 +402,44 @@ public class Account extends Activity {
         }).addOnFailureListener(this::fail);
     }
     @Override protected void onDestroy() { timer.removeCallbacksAndMessages(null); super.onDestroy(); }
+    private void platforms() {
+        db.collection("platforms").get().addOnSuccessListener(q -> {
+            if (q.isEmpty()) {
+                String[][] base = {{"خالد صقر", "https://khaled-sakr.com/"}, {"إنجليشاوي", "https://www.mrenglishawy.com/ar/dashboard"},
+                    {"محمد صلاح", "https://bassthalk.com/"}, {"فارس عناني", "https://faresanany.com/"}};
+                WriteBatch batch = db.batch();
+                for (String[] s : base) {
+                    Map<String, Object> m = new HashMap<>(); m.put("name", s[0]); m.put("url", s[1]); m.put("photo", "");
+                    batch.set(db.collection("platforms").document(), m);
+                }
+                batch.commit().addOnSuccessListener(x -> platforms()).addOnFailureListener(this::fail);
+                return;
+            }
+            page("المنصات");
+            button("➕ إضافة منصة", () -> platformForm(null));
+            for (DocumentSnapshot d : q) card(d.getString("name") + "\n" + d.getString("url"), 0xFF334155, 0xFF334155, () -> platformForm(d));
+            button("رجوع", this::load);
+        }).addOnFailureListener(this::fail);
+    }
+    private void platformForm(DocumentSnapshot old) {
+        page(old == null ? "منصة جديدة" : "تعديل المنصة");
+        photoPicker(old == null ? "" : old.getString("photo"), false);
+        EditText name = input("اسم المدرس", InputType.TYPE_CLASS_TEXT);
+        EditText url = input("الرابط https://", InputType.TYPE_TEXT_VARIATION_URI | InputType.TYPE_CLASS_TEXT);
+        if (old != null) { name.setText(old.getString("name")); url.setText(old.getString("url")); }
+        button("حفظ", () -> {
+            if (val(name).isEmpty() || !val(url).startsWith("https://")) { toast("اكتب الاسم ورابط يبدأ بـ https://"); return; }
+            Map<String, Object> m = new HashMap<>(); m.put("name", val(name)); m.put("url", val(url)); m.put("photo", photo);
+            DocumentReference ref = old == null ? db.collection("platforms").document() : old.getReference();
+            ref.set(m).addOnSuccessListener(x -> platforms()).addOnFailureListener(this::fail);
+        });
+        if (old != null) card("🗑 حذف", 0xFFEF4444, 0xFFBE123C, () -> old.getReference().delete()
+            .addOnSuccessListener(x -> platforms()).addOnFailureListener(this::fail));
+        button("رجوع", this::platforms);
+    }
     private void admin() {
         page("الأدمن");
+        button("🌐 المنصات وصور المدرسين", this::platforms);
         db.collection("users").whereEqualTo("role", "teacher").get().addOnSuccessListener(q -> {
             for (DocumentSnapshot t : q) {
                 boolean ok = Boolean.TRUE.equals(t.getBoolean("approved"));
