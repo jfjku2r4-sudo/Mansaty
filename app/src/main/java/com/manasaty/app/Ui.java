@@ -12,6 +12,36 @@ class Ui {
         g.setCornerRadius(44);
         return g;
     }
+    static void add(LinearLayout box, View v) {
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+        lp.setMargins(0, 14, 0, 14);
+        box.addView(v, lp);
+    }
+    static TextView card(Activity a, String s, int from, int to) {
+        TextView v = new TextView(a);
+        v.setText(s); v.setTextColor(0xFFFFFFFF); v.setTextSize(17); v.setGravity(Gravity.CENTER);
+        v.setPadding(40, 44, 40, 44); v.setBackground(round(from, to)); v.setElevation(12);
+        return v;
+    }
+    static View hero(Activity a, String title) {
+        TextView v = card(a, "✨ " + title, 0xFF0F172A, 0xFF6D28D9);
+        v.setTextSize(26); v.setTypeface(null, android.graphics.Typeface.BOLD); v.setPadding(40, 90, 40, 90);
+        return v;
+    }
+    static View ring(Activity a, final int percent) {
+        return new View(a) {
+            @Override protected void onDraw(android.graphics.Canvas c) {
+                android.graphics.Paint p = new android.graphics.Paint(1);
+                float x = getWidth() / 2f, y = getHeight() / 2f, r = 180;
+                p.setStyle(android.graphics.Paint.Style.STROKE); p.setStrokeWidth(44); p.setColor(0x33808080);
+                c.drawCircle(x, y, r, p);
+                p.setStrokeCap(android.graphics.Paint.Cap.ROUND); p.setColor(percent >= 75 ? 0xFF10B981 : 0xFFF59E0B);
+                c.drawArc(x - r, y - r, x + r, y + r, -90, percent * 3.6f, false, p);
+                p.setStyle(android.graphics.Paint.Style.FILL); p.setTextSize(90); p.setTextAlign(android.graphics.Paint.Align.CENTER);
+                c.drawText(percent + "%", x, y + 32, p);
+            }
+        };
+    }
     static View frame(Activity a, View content, int selected) {
         boolean en = a.getSharedPreferences("p", 0).getBoolean("en", false);
         LinearLayout root = new LinearLayout(a);
