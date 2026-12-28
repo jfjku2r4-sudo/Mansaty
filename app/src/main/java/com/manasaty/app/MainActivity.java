@@ -48,20 +48,16 @@ public class MainActivity extends Activity {
         box.setPadding(48, 80, 48, 48);
         box.setLayoutDirection(prefs().getBoolean("en", false) ? View.LAYOUT_DIRECTION_LTR : View.LAYOUT_DIRECTION_RTL);
         scroll.addView(box);
-        Ui.add(box, Ui.hero(this, name));
+        Ui.header(box, name);
         box.setAlpha(0); box.animate().alpha(1).setDuration(350);
         setContentView(Ui.frame(this, scroll, name.equals(t("الإعدادات", "Settings")) ? 2 : name.equals(t("المطور", "Developer")) ? 3 : 0));
         return box;
     }
     private void button(LinearLayout box, String text, int color, Runnable action) {
-        Button b = new Button(this);
-        b.setText(text); b.setTextSize(18); b.setTextColor(0xFFFFFFFF); b.setAllCaps(false);
-        b.setBackground(Ui.round(color, color == 0xFF2563EB ? 0xFF7C3AED : color));
-        b.setPadding(32, 40, 32, 40);
+        int c = color == 0xFF475569 || color == 0xFF2563EB || color == 0xFF059669 ? 0xFF334155 : color;
+        TextView b = Ui.card(this, text, c, c);
         b.setOnClickListener(v -> action.run());
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
-        lp.setMargins(0, 14, 0, 14);
-        box.addView(b, lp);
+        Ui.add(box, b);
     }
     private void image(LinearLayout box, int res) {
         ImageView i = new ImageView(this);
@@ -78,7 +74,46 @@ public class MainActivity extends Activity {
         sub = false;
         LinearLayout box = page(t("منصاتي", "My Platforms"));
         image(box, R.drawable.app_icon);
-        for (final String[] s : SITES) button(box, "🎓  " + t(s[0], s[2]), 0xFF2563EB, () -> open(s[1]));
+        EditText search = new EditText(this);
+        search.setHint(t("🔍 ابحث عن مدرس", "🔍 Search")); search.setTextColor(fg()); search.setHintTextColor(0xFF94A3B8);
+        search.setSingleLine(); search.setPadding(40, 36, 40, 36);
+        search.setBackground(Ui.round(0x226366F1, 0x226366F1));
+        Ui.add(box, search);
+        final GridLayout grid = new GridLayout(this);
+        grid.setColumnCount(2);
+        box.addView(grid, new LinearLayout.LayoutParams(-1, -2));
+        final java.util.List<String[]> list = new java.util.ArrayList<>();
+        for (String[] x : SITES) list.add(new String[]{t(x[0], x[2]), x[1], ""});
+        render(grid, list, "");
+        search.addTextChangedListener(new android.text.TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence c, int a, int b, int d) { }
+            @Override public void onTextChanged(CharSequence c, int a, int b, int d) { render(grid, list, c.toString().trim()); }
+            @Override public void afterTextChanged(android.text.Editable e) { }
+        });
+        com.google.firebase.firestore.FirebaseFirestore.getInstance().collection("platforms").get().addOnSuccessListener(q -> {
+            if (q.isEmpty()) return;
+            list.clear();
+            for (com.google.firebase.firestore.DocumentSnapshot d : q)
+                list.add(new String[]{d.getString("name"), d.getString("url"), d.getString("photo")});
+            render(grid, list, search.getText().toString().trim());
+        });
+    }
+    private void render(GridLayout grid, java.util.List<String[]> list, String find) {
+        grid.removeAllViews();
+        for (final String[] s : list) {
+            if (s[0] == null || s[1] == null || !s[0].toLowerCase().contains(find.toLowerCase())) continue;
+            LinearLayout c = new LinearLayout(this);
+            c.setOrientation(LinearLayout.VERTICAL); c.setGravity(Gravity.CENTER);
+            c.setBackground(Ui.card(this, "", 0xFF334155, 0xFF334155).getBackground()); c.setElevation(6);
+            c.addView(Ui.avatar(this, s[2], 190));
+            TextView n = new TextView(this);
+            n.setText(s[0]); n.setTextSize(17); n.setTextColor(fg()); n.setGravity(Gravity.CENTER); n.setPadding(8, 24, 8, 0);
+            c.addView(n);
+            c.setOnClickListener(v -> open(s[1]));
+            GridLayout.LayoutParams lp = new GridLayout.LayoutParams(GridLayout.spec(GridLayout.UNDEFINED), GridLayout.spec(GridLayout.UNDEFINED, 1f));
+            lp.width = 0; lp.height = 390; lp.setMargins(14, 14, 14, 14);
+            grid.addView(c, lp);
+        }
     }
     private void showSettings() {
         sub = true;
@@ -95,6 +130,15 @@ public class MainActivity extends Activity {
         sub = true;
         LinearLayout box = page(t("المطور", "Developer"));
         image(box, R.drawable.developer);
+        View photo = box.getChildAt(box.getChildCount() - 1);
+        ((ImageView) photo).setScaleType(ImageView.ScaleType.CENTER_CROP);
+        photo.setOutlineProvider(new ViewOutlineProvider() {
+            @Override public void getOutline(View v, android.graphics.Outline o) { o.setOval(0, 0, v.getWidth(), v.getHeight()); }
+        });
+        photo.setClipToOutline(true);
+        TextView who = new TextView(this);
+        who.setText("م. محمد عبد الله محمد احمد\nمطور التطبيق"); who.setTextSize(18); who.setTextColor(fg()); who.setGravity(Gravity.CENTER);
+        box.addView(who);
         button(box, "Facebook", 0xFF1877F2, () -> link("https://www.facebook.com/share/1A3KmfMEGo/"));
         button(box, "WhatsApp", 0xFF16A34A, () -> link("https://wa.me/201224982634"));
         button(box, "Instagram", 0xFFC13584, () -> link("https://www.instagram.com/mohammed2751794"));
