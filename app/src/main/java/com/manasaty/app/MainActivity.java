@@ -48,10 +48,8 @@ public class MainActivity extends Activity {
         box.setPadding(48, 80, 48, 48);
         box.setLayoutDirection(prefs().getBoolean("en", false) ? View.LAYOUT_DIRECTION_LTR : View.LAYOUT_DIRECTION_RTL);
         scroll.addView(box);
-        TextView h = new TextView(this);
-        h.setText(name); h.setTextSize(28); h.setTextColor(fg()); h.setGravity(Gravity.CENTER);
-        h.setPadding(0, 0, 0, 32);
-        box.addView(h);
+        Ui.add(box, Ui.hero(this, name));
+        box.setAlpha(0); box.animate().alpha(1).setDuration(350);
         setContentView(Ui.frame(this, scroll, name.equals(t("الإعدادات", "Settings")) ? 2 : name.equals(t("المطور", "Developer")) ? 3 : 0));
         return box;
     }
