@@ -29,7 +29,7 @@ public class MainActivity extends Activity {
         int tab = getIntent().getIntExtra("tab", 0);
         if (tab == 2) showSettings();
         else if (tab == 3) showDeveloper();
-        else showHome();
+        else { showHome(); checkUpdate(true); }
     }
 
     private boolean sub;
@@ -87,7 +87,7 @@ public class MainActivity extends Activity {
         LinearLayout box = page(t("الإعدادات", "Settings"));
         button(box, t("English", "العربية"), 0xFF2563EB, () -> flip("en"));
         button(box, t("الوضع الداكن / الفاتح", "Dark / Light mode"), 0xFF475569, () -> flip("dark"));
-        button(box, t("البحث عن تحديث", "Check for update"), 0xFF059669, this::checkUpdate);
+        button(box, t("البحث عن تحديث", "Check for update"), 0xFF059669, () -> checkUpdate(false));
     }
     private void flip(String key) {
         prefs().edit().putBoolean(key, !prefs().getBoolean(key, false)).apply();
@@ -101,19 +101,25 @@ public class MainActivity extends Activity {
         button(box, "WhatsApp", 0xFF16A34A, () -> link("https://wa.me/201224982634"));
         button(box, "Instagram", 0xFFC13584, () -> link("https://www.instagram.com/mohammed2751794"));
     }
-    private void checkUpdate() {
+    private void checkUpdate(boolean silent) {
         final String repo = BuildConfig.REPO;
         new Thread(() -> {
             try {
                 java.net.HttpURLConnection c = (java.net.HttpURLConnection)
                     new java.net.URL("https://api.github.com/repos/" + repo + "/releases/latest").openConnection();
                 String json = new java.util.Scanner(c.getInputStream(), "UTF-8").useDelimiter("\\A").next();
-                int latest = Integer.parseInt(new org.json.JSONObject(json).getString("tag_name").substring(1));
+                org.json.JSONObject release = new org.json.JSONObject(json);
+                int latest = Integer.parseInt(release.getString("tag_name").substring(1));
+                String notes = release.optString("body");
                 runOnUiThread(() -> {
-                    if (latest > BuildConfig.VERSION_CODE) link("https://github.com/" + repo + "/releases/latest/download/app-release.apk");
-                    else toast(t("معاك آخر إصدار", "You are up to date"));
+                    if (isFinishing()) return;
+                    if (latest > BuildConfig.VERSION_CODE) new android.app.AlertDialog.Builder(this)
+                        .setTitle(t("تحديث جديد 🎉", "New update 🎉")).setMessage(notes)
+                        .setPositiveButton(t("تحديث الآن", "Update now"), (d, w) -> link("https://github.com/" + repo + "/releases/latest/download/app-release.apk"))
+                        .setNegativeButton(t("بعدين", "Later"), null).show();
+                    else if (!silent) toast(t("معاك آخر إصدار", "You are up to date"));
                 });
-            } catch (Exception e) { runOnUiThread(() -> toast(t("تعذر البحث عن تحديث", "Update check failed"))); }
+            } catch (Exception e) { if (!silent) runOnUiThread(() -> toast(t("تعذر البحث عن تحديث", "Update check failed"))); }
         }).start();
     }
 
