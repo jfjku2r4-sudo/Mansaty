@@ -19,14 +19,60 @@ class Ui {
     }
     static TextView card(Activity a, String s, int from, int to) {
         TextView v = new TextView(a);
-        v.setText(s); v.setTextColor(0xFFFFFFFF); v.setTextSize(17); v.setGravity(Gravity.CENTER);
-        v.setPadding(40, 44, 40, 44); v.setBackground(round(from, to)); v.setElevation(12);
+        v.setText(s); v.setTextSize(17); v.setGravity(Gravity.CENTER);
+        v.setPadding(40, 40, 40, 40); v.setTextColor(0xFFFFFFFF);
+        GradientDrawable g = round(from, to);
+        if (from == 0xFF334155) {
+            g = round(dark(a) ? 0xFF1E293B : 0xFFFFFFFF, dark(a) ? 0xFF1E293B : 0xFFFFFFFF);
+            g.setStroke(2, 0x33808080); v.setTextColor(dark(a) ? 0xFFF1F5F9 : 0xFF0F172A); v.setElevation(6);
+        } else if (from == 0xFF64748B) {
+            g = round(0, 0); g.setStroke(3, 0xFF6366F1); v.setTextColor(0xFF6366F1);
+        }
+        v.setBackground(g);
         return v;
     }
-    static View hero(Activity a, String title) {
-        TextView v = card(a, "✨ " + title, 0xFF0F172A, 0xFF6D28D9);
-        v.setTextSize(26); v.setTypeface(null, android.graphics.Typeface.BOLD); v.setPadding(40, 90, 40, 90);
+    static void header(LinearLayout box, String title) {
+        Activity a = (Activity) box.getContext();
+        TextView v = new TextView(a);
+        v.setText(title + " ✨"); v.setTextSize(24); v.setTextColor(0xFFFFFFFF); v.setGravity(Gravity.CENTER);
+        v.setTypeface(null, android.graphics.Typeface.BOLD); v.setPadding(40, 90, 40, 90);
+        GradientDrawable g = round(0xFF4F46E5, 0xFF7C3AED);
+        g.setCornerRadii(new float[]{0, 0, 0, 0, 70, 70, 70, 70});
+        v.setBackground(g);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+        lp.setMargins(-box.getPaddingLeft(), -box.getPaddingTop(), -box.getPaddingRight(), 32);
+        box.addView(v, lp);
+    }
+    static ImageView avatar(Activity a, String b64, int size) {
+        ImageView v = new ImageView(a);
+        v.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        v.setBackgroundColor(0x336366F1);
+        if (b64 != null && !b64.isEmpty()) try {
+            byte[] x = android.util.Base64.decode(b64, android.util.Base64.DEFAULT);
+            v.setImageBitmap(android.graphics.BitmapFactory.decodeByteArray(x, 0, x.length));
+        } catch (IllegalArgumentException e) { v.setImageResource(R.drawable.app_icon); }
+        v.setOutlineProvider(new ViewOutlineProvider() {
+            @Override public void getOutline(View view, android.graphics.Outline o) { o.setOval(0, 0, view.getWidth(), view.getHeight()); }
+        });
+        v.setClipToOutline(true);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(size, size);
+        lp.gravity = Gravity.CENTER_HORIZONTAL;
+        v.setLayoutParams(lp);
         return v;
+    }
+    static String encode(Activity a, android.net.Uri uri) throws java.io.IOException {
+        android.graphics.Bitmap b;
+        if (android.os.Build.VERSION.SDK_INT >= 28) b = android.graphics.ImageDecoder.decodeBitmap(
+            android.graphics.ImageDecoder.createSource(a.getContentResolver(), uri), (d, info, src) -> {
+                d.setAllocator(android.graphics.ImageDecoder.ALLOCATOR_SOFTWARE);
+                d.setTargetSampleSize(Math.max(1, Math.max(info.getSize().getWidth(), info.getSize().getHeight()) / 600));
+            });
+        else b = android.provider.MediaStore.Images.Media.getBitmap(a.getContentResolver(), uri);
+        float k = Math.min(1f, 256f / Math.max(b.getWidth(), b.getHeight()));
+        b = android.graphics.Bitmap.createScaledBitmap(b, Math.max(1, (int) (b.getWidth() * k)), Math.max(1, (int) (b.getHeight() * k)), true);
+        java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+        b.compress(android.graphics.Bitmap.CompressFormat.JPEG, 75, out);
+        return android.util.Base64.encodeToString(out.toByteArray(), android.util.Base64.NO_WRAP);
     }
     static View ring(Activity a, final int percent) {
         return new View(a) {
