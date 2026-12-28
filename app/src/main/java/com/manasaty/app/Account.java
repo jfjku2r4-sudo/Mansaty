@@ -10,6 +10,7 @@ import com.google.zxing.BarcodeFormat;
 import com.google.zxing.integration.android.*;
 import com.journeyapps.barcodescanner.BarcodeEncoder;
 import java.util.*;
+import java.text.SimpleDateFormat;
 
 public class Account extends Activity {
     private final FirebaseAuth auth = FirebaseAuth.getInstance();
@@ -20,38 +21,42 @@ public class Account extends Activity {
     @Override protected void onCreate(Bundle b) {
         setTheme(getSharedPreferences("p", 0).getBoolean("dark", false) ? android.R.style.Theme_DeviceDefault_NoActionBar : android.R.style.Theme_DeviceDefault_Light_NoActionBar);
         super.onCreate(b);
+        page("جاري التحميل...");
         load();
     }
     private void page(String title) {
+        timer.removeCallbacksAndMessages(null);
         ScrollView s = new ScrollView(this);
         box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
-        box.setPadding(48, 80, 48, 48);
-        s.addView(box);
+        box.setPadding(40, 60, 40, 48);
         box.setLayoutDirection(android.view.View.LAYOUT_DIRECTION_RTL);
+        s.addView(box);
         s.setFillViewport(true);
         s.setBackgroundColor(Ui.dark(this) ? 0xFF0F172A : 0xFFF8FAFC);
         setContentView(auth.getCurrentUser() == null ? s : Ui.frame(this, s, 1));
-        text(title, 26);
+        box.addView(Ui.hero(this, title));
+        box.setAlpha(0); box.animate().alpha(1).setDuration(350);
     }
     private void text(String s, int size) {
-        TextView v = new TextView(this); v.setText(s); v.setTextSize(size); v.setPadding(0, 12, 0, 12); box.addView(v);
+        TextView v = new TextView(this); v.setText(s); v.setTextSize(size); v.setPadding(8, 12, 8, 12); box.addView(v);
     }
     private EditText input(String hint, int type) {
-        EditText e = new EditText(this); e.setHint(hint); e.setInputType(type); box.addView(e); return e;
+        EditText e = new EditText(this); e.setHint(hint); e.setInputType(type); e.setPadding(40, 36, 40, 36);
+        e.setBackground(Ui.round(0x223B82F6, 0x227C3AED));
+        Ui.add(box, e); return e;
     }
-    private void button(String s, Runnable r) {
-        Button b = new Button(this); b.setText(s); b.setOnClickListener(v -> r.run());
-        b.setTextSize(17); b.setTextColor(0xFFFFFFFF); b.setAllCaps(false);
-        b.setBackground(Ui.round(0xFF2563EB, 0xFF7C3AED));
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
-        lp.setMargins(0, 14, 0, 14);
-        box.addView(b, lp);
+    private void card(String s, int from, int to, Runnable r) {
+        TextView v = Ui.card(this, s, from, to);
+        if (r != null) v.setOnClickListener(x -> r.run());
+        Ui.add(box, v);
     }
+    private void button(String s, Runnable r) { card(s, 0xFF2563EB, 0xFF7C3AED, r); }
     private void toast(String s) { Toast.makeText(this, s, Toast.LENGTH_LONG).show(); }
     private void fail(Exception e) { toast("حصل خطأ: " + e.getMessage()); }
     private static String val(EditText e) { return e.getText().toString().trim(); }
     private String str(String k) { String v = me.getString(k); return v == null ? "" : v; }
+    private final android.os.Handler timer = new android.os.Handler();
     private interface Pick { void on(int i); }
     private void choose(String title, List<String> items, Pick p) {
         if (items.isEmpty()) { toast("مفيش اختيارات لسه"); return; }
@@ -61,8 +66,6 @@ public class Account extends Activity {
     private void load() {
         if (auth.getCurrentUser() == null) { login(); return; }
         String uid = auth.getUid();
-        page("جاري التحميل...");
-        button("خروج", this::logout);
         db.collection("admins").document(uid).get().addOnSuccessListener(a -> {
             if (a.exists()) { admin(); return; }
             db.collection("users").document(uid).get().addOnSuccessListener(d -> {
@@ -71,8 +74,14 @@ public class Account extends Activity {
                 else if ("student".equals(str("role"))) student();
                 else if ("teacher".equals(str("role"))) teacher();
                 else secretary();
-            }).addOnFailureListener(this::fail);
-        }).addOnFailureListener(this::fail);
+            }).addOnFailureListener(this::offline);
+        }).addOnFailureListener(this::offline);
+    }
+    private void offline(Exception e) {
+        page("تعذر التحميل");
+        text(String.valueOf(e.getMessage()), 16);
+        button("حاول تاني", this::load);
+        button("خروج", this::logout);
     }
     private void logout() { auth.signOut(); login(); }
 
@@ -107,7 +116,6 @@ public class Account extends Activity {
         m.put("phone", auth.getCurrentUser().getEmail().split("@")[0]);
         m.put("teacherId", role.equals("teacher") ? auth.getUid() : "");
         Runnable save = () -> {
-            if (st && !m.containsKey("grade")) { toast("اختار المدرس والصف الأول"); return; }
             if (val(name).isEmpty() || st && (val(name).split("\\s+").length < 4 || !val(parent).matches("01[0-9]{9}"))) {
                 toast(st ? "اكتب الاسم رباعي ورقم ولي أمر صحيح" : "اكتب الاسم"); return;
             }
@@ -115,72 +123,151 @@ public class Account extends Activity {
             if (st) m.put("parent", val(parent));
             db.collection("users").document(auth.getUid()).set(m).addOnSuccessListener(x -> load()).addOnFailureListener(this::fail);
         };
-        if (st) button("اختار المدرس والصف", () ->
-            db.collection("users").whereEqualTo("role", "teacher").whereEqualTo("approved", true).get().addOnSuccessListener(q -> {
-                List<String> names = new ArrayList<>();
-                for (DocumentSnapshot d : q) names.add(d.getString("name"));
-                choose("المدرس", names, i -> {
-                    DocumentSnapshot t = q.getDocuments().get(i);
-                    List<String> grades = (List<String>) t.get("grades");
-                    choose("الصف", grades == null ? new ArrayList<>() : grades, g -> {
-                        m.put("teacherId", t.getId()); m.put("grade", grades.get(g));
-                        toast(names.get(i) + " - " + grades.get(g));
-                    });
-                });
-            }).addOnFailureListener(this::fail));
         button("حفظ", save);
     }
 
-    private void qr() {
+    private void qr(String prefix) {
         try {
             ImageView v = new ImageView(this);
-            v.setImageBitmap(new BarcodeEncoder().encodeBitmap(auth.getUid(), BarcodeFormat.QR_CODE, 700, 700));
+            v.setImageBitmap(new BarcodeEncoder().encodeBitmap(prefix + auth.getUid(), BarcodeFormat.QR_CODE, 700, 700));
             box.addView(v);
         } catch (Exception e) { fail(e); }
     }
-    private void student() {
-        page(str("name"));
-        text(str("grade") + (str("group").isEmpty() ? "\nوري الكود للمدرس أو السكرتيرة" : "\nتم تسجيلك في مجموعة"), 18);
-        qr();
-        button("تحديث", this::load);
-        button("خروج", this::logout);
+    private static final String[] DAYS = {"الأحد", "الاثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت"};
+    private static String fmt(Calendar c, String f) { return new SimpleDateFormat(f, Locale.US).format(c.getTime()); }
+    private static String today() { return fmt(Calendar.getInstance(), "yyyy-MM-dd"); }
+    private static String now() { return fmt(Calendar.getInstance(), "HH:mm"); }
+    private static int mins(String t) { String[] p = t.split(":"); return Integer.parseInt(p[0]) * 60 + Integer.parseInt(p[1]); }
+    private static String span(int m) { return m / 60 + " ساعة و " + m % 60 + " دقيقة"; }
+    private static boolean onDay(DocumentSnapshot g, Calendar c) {
+        List<?> d = (List<?>) g.get("days");
+        return d != null && d.contains((long) c.get(Calendar.DAY_OF_WEEK));
     }
+    private static String schedule(DocumentSnapshot g) {
+        List<?> d = (List<?>) g.get("days");
+        if (d == null) return "بدون مواعيد";
+        StringBuilder b = new StringBuilder();
+        for (Object x : d) b.append(DAYS[((Long) x).intValue() - 1]).append(" ");
+        return b + "\nمن " + g.getString("from") + " إلى " + g.getString("to");
+    }
+    private static List<?> present(DocumentSnapshot e) { List<?> p = (List<?>) e.get("present"); return p == null ? new ArrayList<>() : p; }
+
+    private void student() {
+        page("أهلاً " + str("name"));
+        db.collection("enrollments").whereEqualTo("studentId", auth.getUid()).get().addOnSuccessListener(q -> {
+            text("📚 مدرسينك", 20);
+            for (DocumentSnapshot e : q) card("👨‍🏫 " + e.getString("teacherName") + "\n" + e.getString("grade"), 0xFF0EA5E9, 0xFF6366F1, () -> stats(e));
+            button("➕ إضافة مدرس", this::addTeacher);
+            text("وري الكود ده للمدرس أو السكرتيرة عند الحضور", 16);
+            qr("S:");
+            card("خروج", 0xFF64748B, 0xFF475569, this::logout);
+        }).addOnFailureListener(this::fail);
+    }
+    private void addTeacher() {
+        db.collection("users").whereEqualTo("role", "teacher").whereEqualTo("approved", true).get().addOnSuccessListener(q -> {
+            List<String> names = new ArrayList<>();
+            for (DocumentSnapshot d : q) names.add(d.getString("name"));
+            choose("المدرس", names, i -> {
+                DocumentSnapshot t = q.getDocuments().get(i);
+                List<String> grades = (List<String>) t.get("grades");
+                choose("الصف", grades == null ? new ArrayList<>() : grades, g -> {
+                    Map<String, Object> m = new HashMap<>();
+                    m.put("teacherId", t.getId()); m.put("teacherName", names.get(i)); m.put("studentId", auth.getUid());
+                    m.put("name", str("name")); m.put("phone", str("phone")); m.put("parent", str("parent"));
+                    m.put("grade", grades.get(g)); m.put("group", ""); m.put("joined", ""); m.put("present", new ArrayList<>());
+                    db.collection("enrollments").document(t.getId() + "_" + auth.getUid()).set(m)
+                        .addOnSuccessListener(x -> load()).addOnFailureListener(x -> toast("المدرس ده متضاف قبل كده"));
+                });
+            });
+        }).addOnFailureListener(this::fail);
+    }
+    private void stats(DocumentSnapshot e) {
+        if ("".equals(e.getString("group"))) { toast("لسه ما اتحددتلكش مجموعة"); return; }
+        db.collection("groups").document(e.getString("group")).get().addOnSuccessListener(g -> {
+            page(e.getString("teacherName"));
+            List<?> p = present(e);
+            List<String> missed = new ArrayList<>();
+            int total = 0;
+            Calendar c = Calendar.getInstance();
+            for (int i = 0; i < 400 && fmt(c, "yyyy-MM-dd").compareTo(e.getString("joined")) >= 0; i++, c.add(Calendar.DATE, -1)) {
+                String day = fmt(c, "yyyy-MM-dd");
+                boolean came = p.contains(day);
+                boolean done = onDay(g, c) && day.compareTo(e.getString("joined")) > 0
+                    && (day.compareTo(today()) < 0 || now().compareTo(g.getString("to")) >= 0);
+                if (came || done) total++;
+                if (!came && done) missed.add(day);
+            }
+            int percent = total == 0 ? 100 : (total - missed.size()) * 100 / total;
+            box.addView(Ui.ring(this, percent), new LinearLayout.LayoutParams(-1, 460));
+            card(total == 0 ? "🚀 مستنيينك في أول محاضرة" : percent >= 90 ? "🏆 بطل! التزامك ممتاز" : percent >= 75 ? "💪 شغل جامد، كمّل" : "🌱 تقدر ترجع، احضر المحاضرة الجاية", 0xFFF59E0B, 0xFFEF4444, null);
+            card("✅ حضرت: " + (total - missed.size()), 0xFF10B981, 0xFF059669, null);
+            card("❌ غبت: " + missed.size() + (missed.isEmpty() ? "" : "\n" + String.join("\n", missed)), 0xFFEF4444, 0xFFBE123C, null);
+            card("🗓 " + g.getString("name") + "\n" + schedule(g), 0xFF334155, 0xFF1E293B, null);
+            button("رجوع", this::load);
+        }).addOnFailureListener(this::fail);
+    }
+
     private void teacher() {
+        boolean ok = Boolean.TRUE.equals(me.getBoolean("approved"));
+        if (ok) { dashboard("المدرس: " + str("name")); return; }
         page("المدرس: " + str("name"));
-        if (!Boolean.TRUE.equals(me.getBoolean("approved"))) text("حسابك مستني موافقة الأدمن", 18);
-        else {
-            EditText grade = input("صف جديد (مثلاً: تالتة ثانوي)", InputType.TYPE_CLASS_TEXT);
-            button("إضافة الصف", () -> { if (!val(grade).isEmpty())
-                me.getReference().update("grades", FieldValue.arrayUnion(val(grade))).addOnSuccessListener(x -> load()).addOnFailureListener(this::fail); });
-            staffButtons();
-            button("مسح كود السكرتيرة لربطها", this::scan);
-        }
+        text("حسابك مستني موافقة الأدمن", 18);
         button("تحديث", this::load);
         button("خروج", this::logout);
     }
     private void secretary() {
+        if (!str("teacherId").isEmpty()) { dashboard("السكرتيرة: " + str("name")); return; }
         page("السكرتيرة: " + str("name"));
-        if (str("teacherId").isEmpty()) { text("خلي المدرس يمسح الكود ده", 18); qr(); }
-        else staffButtons();
+        text("خلي المدرس يمسح الكود ده", 18); qr("K:");
         button("تحديث", this::load);
         button("خروج", this::logout);
     }
-    private void staffButtons() {
-        button("المجموعات", this::groups);
-        button("مجموعة جديدة", this::newGroup);
-        button("مسح كود طالب", this::scan);
-    }
-    private void groups() {
+    private void dashboard(String title) {
         db.collection("groups").whereEqualTo("teacherId", str("teacherId")).get().addOnSuccessListener(q -> {
-            page("المجموعات");
+            page(title);
+            card("📷 مسح كود (تسجيل حضور)", 0xFF10B981, 0xFF0EA5E9, this::scan);
             for (DocumentSnapshot g : q) {
-                button(g.getString("name") + " | " + g.getString("grade") + " | " + g.getLong("count") + "/" + g.getLong("max"), () ->
-                    db.collection("users").whereEqualTo("teacherId", str("teacherId")).whereEqualTo("group", g.getId()).get().addOnSuccessListener(s -> {
-                        List<String> l = new ArrayList<>();
-                        for (DocumentSnapshot d : s) l.add(d.getString("name") + "\n" + d.getString("phone") + " / ولي الأمر " + d.getString("parent"));
-                        choose("الطلاب", l, i -> { });
-                    }).addOnFailureListener(this::fail));
+                String head = g.getString("name") + " | " + g.getString("grade") + " | " + g.getLong("count") + "/" + g.getLong("max") + "\n" + schedule(g);
+                int from = 0xFF4F46E5, to = 0xFF7C3AED;
+                if (onDay(g, Calendar.getInstance())) {
+                    int n = mins(now()), a = mins(g.getString("from")), b = mins(g.getString("to"));
+                    if (n < a) head += "\n⏳ تبدأ بعد " + span(a - n);
+                    else if (n < b) { head += "\n🟢 شغالة، باقي " + span(b - n); from = 0xFF059669; to = 0xFF10B981; }
+                    else { head += "\n🔔 المحاضرة خلصت، اضغط للتقرير"; from = 0xFFEA580C; to = 0xFFDB2777; }
+                }
+                card(head, from, to, () -> report(g));
             }
+            button("➕ مجموعة جديدة", this::newGroup);
+            if ("teacher".equals(str("role"))) {
+                button("📘 إضافة صف", this::newGrade);
+                button("🔗 ربط سكرتيرة", this::scan);
+            }
+            card("خروج", 0xFF64748B, 0xFF475569, this::logout);
+            timer.postDelayed(this::load, 60000);
+        }).addOnFailureListener(this::fail);
+    }
+    private void newGrade() {
+        page("صف جديد");
+        EditText grade = input("مثلاً: تالتة ثانوي", InputType.TYPE_CLASS_TEXT);
+        button("حفظ", () -> { if (!val(grade).isEmpty())
+            me.getReference().update("grades", FieldValue.arrayUnion(val(grade))).addOnSuccessListener(x -> load()).addOnFailureListener(this::fail); });
+        button("رجوع", this::load);
+    }
+    private void report(DocumentSnapshot g) {
+        db.collection("enrollments").whereEqualTo("teacherId", str("teacherId")).whereEqualTo("group", g.getId()).get().addOnSuccessListener(q -> {
+            page("تقرير " + g.getString("name"));
+            List<DocumentSnapshot> absent = new ArrayList<>();
+            int came = 0;
+            for (DocumentSnapshot e : q) {
+                if (present(e).contains(today())) came++;
+                else if (today().compareTo(e.getString("joined")) > 0) absent.add(e);
+            }
+            card("✅ حضور النهارده: " + came, 0xFF10B981, 0xFF059669, null);
+            if (onDay(g, Calendar.getInstance()) && now().compareTo(g.getString("to")) >= 0) {
+                card("❌ الغياب: " + absent.size(), 0xFFEF4444, 0xFFBE123C, null);
+                for (DocumentSnapshot e : absent) card(e.getString("name") + "\n📞 ولي الأمر: " + e.getString("parent"), 0xFF334155, 0xFF1E293B,
+                    () -> startActivity(new Intent(Intent.ACTION_DIAL, android.net.Uri.parse("tel:" + e.getString("parent")))));
+            } else text("الغياب بيظهر بعد ميعاد نهاية المحاضرة", 16);
             button("رجوع", this::load);
         }).addOnFailureListener(this::fail);
     }
@@ -188,53 +275,78 @@ public class Account extends Activity {
         db.collection("users").document(str("teacherId")).get().addOnSuccessListener(t -> {
             List<String> grades = (List<String>) t.get("grades");
             choose("الصف", grades == null ? new ArrayList<>() : grades, i -> {
-                page("مجموعة جديدة - " + grades.get(i));
-                EditText name = input("اسم المجموعة والميعاد", InputType.TYPE_CLASS_TEXT);
+                page("مجموعة " + grades.get(i));
+                EditText name = input("اسم المجموعة", InputType.TYPE_CLASS_TEXT);
                 EditText max = input("أقصى عدد", InputType.TYPE_CLASS_NUMBER);
+                boolean[] sel = new boolean[7];
+                String[] time = {"", ""};
+                button("📅 أيام المجموعة", () -> new AlertDialog.Builder(this).setTitle("الأيام")
+                    .setMultiChoiceItems(DAYS, sel, (d, w, on) -> sel[w] = on).setPositiveButton("تم", null).show());
+                for (int k = 0; k < 2; k++) {
+                    final int x = k;
+                    button(x == 0 ? "🕐 من الساعة" : "🕔 إلى الساعة", () -> new TimePickerDialog(this, (v, h, m) -> {
+                        time[x] = String.format(Locale.US, "%02d:%02d", h, m); toast(time[x]);
+                    }, 16, 0, false).show());
+                }
                 button("حفظ", () -> {
-                    if (val(name).isEmpty() || !val(max).matches("[1-9][0-9]{0,3}")) { toast("كمّل البيانات"); return; }
+                    List<Integer> days = new ArrayList<>();
+                    for (int d = 0; d < 7; d++) if (sel[d]) days.add(d + 1);
+                    if (val(name).isEmpty() || !val(max).matches("[1-9][0-9]{0,3}") || days.isEmpty()
+                        || time[0].isEmpty() || time[1].compareTo(time[0]) <= 0) { toast("كمّل البيانات والمواعيد صح"); return; }
                     Map<String, Object> m = new HashMap<>();
                     m.put("teacherId", str("teacherId")); m.put("grade", grades.get(i)); m.put("name", val(name));
                     m.put("max", Integer.parseInt(val(max))); m.put("count", 0);
+                    m.put("days", days); m.put("from", time[0]); m.put("to", time[1]);
                     db.collection("groups").add(m).addOnSuccessListener(x -> load()).addOnFailureListener(this::fail);
                 });
                 button("رجوع", this::load);
             });
         }).addOnFailureListener(this::fail);
     }
-    private void scan() { new IntentIntegrator(this).setOrientationLocked(false).setBeepEnabled(false).initiateScan(); }
+    private void scan() { new IntentIntegrator(this).setOrientationLocked(false).setBeepEnabled(true).initiateScan(); }
     @Override protected void onActivityResult(int rq, int rs, Intent data) {
         IntentResult r = IntentIntegrator.parseActivityResult(rq, rs, data);
         if (r == null || r.getContents() == null) return;
-        String id = r.getContents();
-        if (!id.matches("[A-Za-z0-9]+")) { toast("كود غير صحيح"); return; }
-        DocumentReference ref = db.collection("users").document(id);
-        ref.get().addOnSuccessListener(s -> {
-            if ("secretary".equals(s.getString("role")) && "teacher".equals(str("role")))
-                ref.update("teacherId", auth.getUid()).addOnSuccessListener(x -> toast("تم ربط " + s.getString("name"))).addOnFailureListener(this::fail);
-            else if ("student".equals(s.getString("role"))) assign(s);
-            else toast("الكود ده مش مناسب");
-        }).addOnFailureListener(e -> toast("مش مسموح: الطالب ده مسجل مع مدرس تاني"));
+        String code = r.getContents();
+        if (!code.matches("[SK]:[A-Za-z0-9]+") || me == null) { toast("كود غير صحيح"); return; }
+        String id = code.substring(2);
+        if (code.startsWith("K:")) {
+            db.collection("users").document(id).update("teacherId", auth.getUid())
+                .addOnSuccessListener(x -> toast("تم ربط السكرتيرة")).addOnFailureListener(this::fail);
+            return;
+        }
+        db.collection("enrollments").document(str("teacherId") + "_" + id).get().addOnSuccessListener(e -> {
+            if (!e.exists()) toast("الطالب لازم يضيف المدرس من حسابه الأول");
+            else if ("".equals(e.getString("group"))) assign(e);
+            else db.collection("groups").document(e.getString("group")).get().addOnSuccessListener(g -> {
+                if (!onDay(g, Calendar.getInstance()) || now().compareTo(g.getString("to")) >= 0
+                    || mins(now()) < mins(g.getString("from")) - 30) { toast("مفيش محاضرة للمجموعة دي دلوقتي"); return; }
+                e.getReference().update("present", FieldValue.arrayUnion(today()))
+                    .addOnSuccessListener(x -> toast("✅ حضور " + e.getString("name"))).addOnFailureListener(this::fail);
+            }).addOnFailureListener(this::fail);
+        }).addOnFailureListener(this::fail);
     }
-    private void assign(DocumentSnapshot s) {
-        if (!"".equals(s.getString("group"))) { toast(s.getString("name") + " متسجل في مجموعة بالفعل"); return; }
-        db.collection("groups").whereEqualTo("teacherId", str("teacherId")).whereEqualTo("grade", s.getString("grade")).get().addOnSuccessListener(q -> {
+    private void assign(DocumentSnapshot e) {
+        db.collection("groups").whereEqualTo("teacherId", str("teacherId")).whereEqualTo("grade", e.getString("grade")).get().addOnSuccessListener(q -> {
             List<DocumentSnapshot> open = new ArrayList<>();
             List<String> names = new ArrayList<>();
-            for (DocumentSnapshot g : q) if (g.getLong("count") < g.getLong("max")) { open.add(g); names.add(g.getString("name")); }
-            choose("طالب جديد: " + s.getString("name"), names, i -> {
-                DocumentReference g = open.get(i).getReference();
+            for (DocumentSnapshot g : q) if (g.getLong("count") < g.getLong("max")) { open.add(g); names.add(g.getString("name") + " - " + schedule(g)); }
+            choose("طالب جديد: " + e.getString("name"), names, i -> {
+                DocumentSnapshot picked = open.get(i);
                 db.runTransaction(tx -> {
-                    DocumentSnapshot fresh = tx.get(g);
-                    if (fresh.getLong("count") >= fresh.getLong("max") || !"".equals(tx.get(s.getReference()).getString("group")))
+                    DocumentSnapshot g = tx.get(picked.getReference());
+                    if (g.getLong("count") >= g.getLong("max") || !"".equals(tx.get(e.getReference()).getString("group")))
                         throw new FirebaseFirestoreException("المجموعة كملت أو الطالب اتسجل", FirebaseFirestoreException.Code.ABORTED);
-                    tx.update(g, "count", fresh.getLong("count") + 1);
-                    tx.update(s.getReference(), "group", g.getId());
+                    tx.update(g.getReference(), "count", g.getLong("count") + 1);
+                    tx.update(e.getReference(), "group", g.getId(), "joined", today());
+                    if (onDay(g, Calendar.getInstance()) && now().compareTo(g.getString("to")) < 0 && mins(now()) >= mins(g.getString("from")) - 30)
+                        tx.update(e.getReference(), "present", FieldValue.arrayUnion(today()));
                     return null;
-                }).addOnSuccessListener(x -> toast("تم التسجيل")).addOnFailureListener(this::fail);
+                }).addOnSuccessListener(x -> { toast("تم التسجيل"); load(); }).addOnFailureListener(this::fail);
             });
         }).addOnFailureListener(this::fail);
     }
+    @Override protected void onDestroy() { timer.removeCallbacksAndMessages(null); super.onDestroy(); }
     private void admin() {
         page("الأدمن");
         db.collection("users").whereEqualTo("role", "teacher").get().addOnSuccessListener(q -> {
