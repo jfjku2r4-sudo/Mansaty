@@ -18,7 +18,7 @@ public class Account extends Activity {
     private DocumentSnapshot me;
 
     @Override protected void onCreate(Bundle b) {
-        setTheme(getSharedPreferences("p", 0).getBoolean("dark", false) ? android.R.style.Theme_DeviceDefault : android.R.style.Theme_DeviceDefault_Light);
+        setTheme(getSharedPreferences("p", 0).getBoolean("dark", false) ? android.R.style.Theme_DeviceDefault_NoActionBar : android.R.style.Theme_DeviceDefault_Light_NoActionBar);
         super.onCreate(b);
         load();
     }
@@ -107,8 +107,9 @@ public class Account extends Activity {
         m.put("phone", auth.getCurrentUser().getEmail().split("@")[0]);
         m.put("teacherId", role.equals("teacher") ? auth.getUid() : "");
         Runnable save = () -> {
-            if (val(name).isEmpty() || st && (val(name).split("\\s+").length < 4 || !val(parent).matches("01[0-9]{9}") || !m.containsKey("grade"))) {
-                toast("كمّل البيانات صح"); return;
+            if (st && !m.containsKey("grade")) { toast("اختار المدرس والصف الأول"); return; }
+            if (val(name).isEmpty() || st && (val(name).split("\\s+").length < 4 || !val(parent).matches("01[0-9]{9}"))) {
+                toast(st ? "اكتب الاسم رباعي ورقم ولي أمر صحيح" : "اكتب الاسم"); return;
             }
             m.put("name", val(name));
             if (st) m.put("parent", val(parent));
