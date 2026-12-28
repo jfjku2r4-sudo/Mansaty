@@ -28,7 +28,10 @@ public class Account extends Activity {
         box.setOrientation(LinearLayout.VERTICAL);
         box.setPadding(48, 80, 48, 48);
         s.addView(box);
-        setContentView(s);
+        box.setLayoutDirection(android.view.View.LAYOUT_DIRECTION_RTL);
+        s.setFillViewport(true);
+        s.setBackgroundColor(Ui.dark(this) ? 0xFF0F172A : 0xFFF8FAFC);
+        setContentView(auth.getCurrentUser() == null ? s : Ui.frame(this, s, 1));
         text(title, 26);
     }
     private void text(String s, int size) {
@@ -38,7 +41,12 @@ public class Account extends Activity {
         EditText e = new EditText(this); e.setHint(hint); e.setInputType(type); box.addView(e); return e;
     }
     private void button(String s, Runnable r) {
-        Button b = new Button(this); b.setText(s); b.setOnClickListener(v -> r.run()); box.addView(b);
+        Button b = new Button(this); b.setText(s); b.setOnClickListener(v -> r.run());
+        b.setTextSize(17); b.setTextColor(0xFFFFFFFF); b.setAllCaps(false);
+        b.setBackground(Ui.round(0xFF2563EB, 0xFF7C3AED));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+        lp.setMargins(0, 14, 0, 14);
+        box.addView(b, lp);
     }
     private void toast(String s) { Toast.makeText(this, s, Toast.LENGTH_LONG).show(); }
     private void fail(Exception e) { toast("حصل خطأ: " + e.getMessage()); }

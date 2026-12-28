@@ -21,7 +21,15 @@ public class MainActivity extends Activity {
 
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
-        showHome();
+        if (com.google.firebase.auth.FirebaseAuth.getInstance().getCurrentUser() == null) {
+            startActivity(new Intent(this, Account.class));
+            finish();
+            return;
+        }
+        int tab = getIntent().getIntExtra("tab", 0);
+        if (tab == 2) showSettings();
+        else if (tab == 3) showDeveloper();
+        else showHome();
     }
 
     private boolean sub;
@@ -44,15 +52,14 @@ public class MainActivity extends Activity {
         h.setText(name); h.setTextSize(28); h.setTextColor(fg()); h.setGravity(Gravity.CENTER);
         h.setPadding(0, 0, 0, 32);
         box.addView(h);
-        setContentView(scroll);
+        setContentView(Ui.frame(this, scroll, name.equals(t("الإعدادات", "Settings")) ? 2 : name.equals(t("المطور", "Developer")) ? 3 : 0));
         return box;
     }
     private void button(LinearLayout box, String text, int color, Runnable action) {
         Button b = new Button(this);
         b.setText(text); b.setTextSize(18); b.setTextColor(0xFFFFFFFF); b.setAllCaps(false);
-        android.graphics.drawable.GradientDrawable bg = new android.graphics.drawable.GradientDrawable();
-        bg.setColor(color); bg.setCornerRadius(40);
-        b.setBackground(bg);
+        b.setBackground(Ui.round(color, color == 0xFF2563EB ? 0xFF7C3AED : color));
+        b.setPadding(32, 40, 32, 40);
         b.setOnClickListener(v -> action.run());
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
         lp.setMargins(0, 14, 0, 14);
@@ -73,10 +80,7 @@ public class MainActivity extends Activity {
         sub = false;
         LinearLayout box = page(t("منصاتي", "My Platforms"));
         image(box, R.drawable.app_icon);
-        for (final String[] s : SITES) button(box, t(s[0], s[2]), 0xFF2563EB, () -> open(s[1]));
-        button(box, t("حسابي (طالب / مدرس / سكرتيرة)", "My account"), 0xFF059669, () -> startActivity(new Intent(this, Account.class)));
-        button(box, t("الإعدادات", "Settings"), 0xFF475569, this::showSettings);
-        button(box, t("المطور", "Developer"), 0xFF7C3AED, this::showDeveloper);
+        for (final String[] s : SITES) button(box, "🎓  " + t(s[0], s[2]), 0xFF2563EB, () -> open(s[1]));
     }
     private void showSettings() {
         sub = true;
