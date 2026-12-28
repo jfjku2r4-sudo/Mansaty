@@ -1,0 +1,35 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{db}/documents {
+    function signed() { return request.auth != null; }
+    function admin() { return signed() && exists(/databases/$(db)/documents/admins/$(request.auth.uid)); }
+    function me() { return get(/databases/$(db)/documents/users/$(request.auth.uid)).data; }
+    function teacher() { return signed() && me().role == 'teacher' && me().approved == true; }
+    function staffOf(t) { return signed() && t != '' && ((teacher() && t == request.auth.uid)
+      || (me().role == 'secretary' && me().teacherId == t)); }
+    function only(f) { return request.resource.data.diff(resource.data).affectedKeys().hasOnly([f]); }
+    match /admins/{id} { allow get: if signed() && request.auth.uid == id; }
+    match /users/{id} {
+      allow read: if signed() && (request.auth.uid == id
+        || (resource.data.role == 'teacher' && resource.data.approved == true)
+        || admin() || staffOf(resource.data.teacherId)
+        || (resource.data.role == 'secretary' && resource.data.teacherId == '' && teacher()));
+      allow create: if signed() && request.auth.uid == id
+        && request.resource.data.role in ['student', 'teacher', 'secretary']
+        && request.resource.data.approved == false && request.resource.data.group == ''
+        && (request.resource.data.role != 'secretary' || request.resource.data.teacherId == '')
+        && (request.resource.data.role != 'teacher' || request.resource.data.teacherId == id);
+      allow update: if (admin() && only('approved'))
+        || (request.auth.uid == id && teacher() && only('grades'))
+        || (teacher() && resource.data.role == 'secretary' && resource.data.teacherId == ''
+            && only('teacherId') && request.resource.data.teacherId == request.auth.uid)
+        || (resource.data.role == 'student' && staffOf(resource.data.teacherId) && only('group'));
+    }
+    match /groups/{g} {
+      allow read: if signed() && staffOf(resource.data.teacherId);
+      allow create: if staffOf(request.resource.data.teacherId);
+      allow update: if staffOf(resource.data.teacherId) && only('count')
+        && request.resource.data.count <= resource.data.max;
+    }
+  }
+}
