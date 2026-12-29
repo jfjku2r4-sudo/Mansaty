@@ -23,17 +23,22 @@ public class Ai extends Activity {
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setPadding(32, 24, 32, 0);
-        Button model = new Button(this);
-        model.setText("النموذج: Gemini");
+        root.setBackgroundColor(Ui.dark(this) ? 0xFF0F172A : 0xFFF8FAFC);
+        TextView model = Ui.card(this, "✨ Gemini  ▾", 0xFF4F46E5, 0xFF7C3AED);
+        model.setPadding(40, 28, 40, 28);
         model.setOnClickListener(v -> {
             provider = provider.equals("gemini") ? "groq" : "gemini";
-            model.setText("النموذج: " + (provider.equals("gemini") ? "Gemini" : "Groq"));
+            model.setText("✨ " + (provider.equals("gemini") ? "Gemini" : "Groq") + "  ▾");
         });
         root.addView(model);
         logo = new ImageView(this);
         logo.setImageResource(R.drawable.app_icon);
+        logo.setOutlineProvider(ViewOutlineProvider.BACKGROUND);
+        logo.setBackground(Ui.round(0, 0)); logo.setClipToOutline(true);
         logo.setOnClickListener(v -> menu());
-        root.addView(logo, new LinearLayout.LayoutParams(-1, 360));
+        root.addView(logo, new LinearLayout.LayoutParams(360, 360));
+        ((LinearLayout.LayoutParams) logo.getLayoutParams()).gravity = Gravity.CENTER_HORIZONTAL;
+        ((LinearLayout.LayoutParams) logo.getLayoutParams()).topMargin = 120;
         ScrollView scroll = new ScrollView(this);
         chat = new LinearLayout(this);
         chat.setOrientation(LinearLayout.VERTICAL);
@@ -41,10 +46,12 @@ public class Ai extends Activity {
         root.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
         LinearLayout bar = new LinearLayout(this);
         EditText ask = new EditText(this);
-        ask.setHint("اكتب سؤالك...");
+        ask.setHint("اسأل أي حاجة...");
+        ask.setBackground(Ui.round(0x226366F1, 0x227C3AED)); ask.setPadding(44, 32, 44, 32); ask.setMaxLines(4);
+        bar.setGravity(Gravity.CENTER_VERTICAL); bar.setPadding(0, 16, 0, 16);
         bar.addView(ask, new LinearLayout.LayoutParams(0, -2, 1));
-        Button send = new Button(this);
-        send.setText("إرسال");
+        TextView send = Ui.card(this, "➤", 0xFF4F46E5, 0xFF7C3AED);
+        send.setPadding(40, 28, 40, 28);
         send.setOnClickListener(v -> {
             String q = ask.getText().toString().trim();
             if (q.isEmpty()) return;
@@ -142,7 +149,19 @@ public class Ai extends Activity {
     }
     private void pick(String title, String[] items, java.util.function.IntConsumer on) {
         if (items.length == 0) { toast("لسه مفيش حاجة"); return; }
-        new AlertDialog.Builder(this).setTitle(title).setItems(items, (d, i) -> on.accept(i)).show();
+        Dialog sheet = new Dialog(this);
+        sheet.requestWindowFeature(Window.FEATURE_NO_TITLE);
+        LinearLayout list = new LinearLayout(this);
+        list.setOrientation(LinearLayout.VERTICAL); list.setPadding(32, 32, 32, 32);
+        for (int n = 0; n < items.length; n++) {
+            int index = n;
+            android.view.View r = Ui.row(this, "✦", items[n], null, null);
+            r.setOnClickListener(v -> { sheet.dismiss(); on.accept(index); });
+            Ui.add(list, r);
+        }
+        ScrollView scroll = new ScrollView(this); scroll.addView(list);
+        sheet.setContentView(scroll); sheet.show();
+        sheet.getWindow().setLayout(-1, -2); sheet.getWindow().setGravity(Gravity.BOTTOM);
     }
     private String[] titles(JSONArray a, String field) {
         String[] out = new String[a.length()];
@@ -255,6 +274,9 @@ public class Ai extends Activity {
             t.setBackground(Ui.round(color, color));
             if (code) { t.setTypeface(android.graphics.Typeface.MONOSPACE); t.setTextDirection(View.TEXT_DIRECTION_LTR); }
             Ui.add(chat, t);
+            LinearLayout.LayoutParams side = (LinearLayout.LayoutParams) t.getLayoutParams();
+            side.width = code ? -1 : -2; side.gravity = mine ? Gravity.START : Gravity.END;
+            side.setMarginStart(mine || code ? 0 : 60); side.setMarginEnd(mine && !code ? 60 : 0);
             if (code) {
                 Button copy = new Button(this);
                 copy.setText("📋 نسخ الكود");

@@ -35,7 +35,7 @@ public class Account extends Activity {
         s.setFillViewport(true);
         s.setBackgroundColor(Ui.dark(this) ? 0xFF0F172A : 0xFFF8FAFC);
         setContentView(auth.getCurrentUser() == null ? s : Ui.frame(this, s, 1));
-        Ui.header(box, title);
+        if (title.equals("منصاتي") || title.startsWith("المدرس:") || title.startsWith("السكرتير")) Ui.header(box, title); else Ui.cardHeader(box, title);
         if (me != null && me.getString("photo") != null && !me.getString("photo").isEmpty()) box.addView(Ui.avatar(this, me.getString("photo"), 220));
         box.setAlpha(0); box.animate().alpha(1).setDuration(350);
     }
@@ -55,7 +55,12 @@ public class Account extends Activity {
     private EditText input(String hint, int type) {
         EditText e = new EditText(this); e.setHint(hint); e.setInputType(type); e.setPadding(40, 36, 40, 36);
         e.setBackground(Ui.round(0x223B82F6, 0x227C3AED));
-        Ui.add(box, e); return e;
+        TextView label = new TextView(this); label.setText(hint); label.setPadding(8, 12, 8, 0); box.addView(label);
+        e.setBackground(outline()); Ui.add(box, e); return e;
+    }
+    private android.graphics.drawable.GradientDrawable outline() {
+        android.graphics.drawable.GradientDrawable g = Ui.round(Ui.dark(this) ? 0xFF1E293B : 0xFFFFFFFF, Ui.dark(this) ? 0xFF1E293B : 0xFFFFFFFF);
+        g.setStroke(2, 0x556366F1); return g;
     }
     private void card(String s, int from, int to, Runnable r) {
         TextView v = Ui.card(this, s, from, to);
@@ -203,7 +208,11 @@ public class Account extends Activity {
         try {
             ImageView v = new ImageView(this);
             v.setImageBitmap(new BarcodeEncoder().encodeBitmap(prefix + auth.getUid(), BarcodeFormat.QR_CODE, 700, 700));
-            box.addView(v);
+            v.setBackground(Ui.round(0xFFFFFFFF, 0xFFFFFFFF)); v.setPadding(24, 24, 24, 24); v.setElevation(10);
+            v.setAdjustViewBounds(true);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(640, 640);
+            lp.gravity = android.view.Gravity.CENTER_HORIZONTAL; lp.setMargins(0, 16, 0, 24);
+            box.addView(v, lp);
         } catch (Exception e) { fail(e); }
     }
     private static final String[] DAYS = {"الأحد", "الاثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت"};
@@ -408,12 +417,24 @@ public class Account extends Activity {
         button("خروج", this::logout);
     }
     private void secretary() {
-        if (!str("teacherId").isEmpty()) { dashboard("السكرتيرة: " + str("name")); return; }
-        page("السكرتيرة: " + str("name"));
+        if (!str("teacherId").isEmpty()) { dashboard(secretaryWord(me) + ": " + str("name")); return; }
+        page(secretaryWord(me) + ": " + str("name"));
         text("خلي المدرس يمسح الكود ده، أو يكتب الكود اللي تحته", 18); qr("K:");
         text(auth.getUid(), 15); ((TextView) box.getChildAt(box.getChildCount() - 1)).setTextIsSelectable(true);
         button("تحديث", this::load);
         button("خروج", this::logout);
+    }
+    private static String secretaryWord(DocumentSnapshot d) { return "أنثى".equals(d.getString("gender")) ? "السكرتيرة" : "السكرتير"; }
+    private void secretaries(LinearLayout screen, LinearLayout into) {
+        db.collection("users").whereEqualTo("role", "secretary").whereEqualTo("teacherId", auth.getUid()).get().addOnSuccessListener(q -> {
+            if (screen != box) return;
+            for (DocumentSnapshot s : q) {
+                android.view.View r = Ui.row(this, "📋", s.getString("name"), secretaryWord(s) + " • اضغط للحذف", null);
+                r.setOnClickListener(v -> confirmDelete("حذف " + s.getString("name") + " من فريقك؟", () ->
+                    s.getReference().update("teacherId", "").addOnSuccessListener(x -> load()).addOnFailureListener(this::fail)));
+                Ui.add(into, r);
+            }
+        }).addOnFailureListener(this::fail);
     }
     private void dashboard(String title) {
         db.collection("groups").whereEqualTo("teacherId", str("teacherId")).get().addOnSuccessListener(q -> {
@@ -441,7 +462,7 @@ public class Account extends Activity {
             fresh.setOnClickListener(v -> newGroup());
             LinearLayout.LayoutParams half = new LinearLayout.LayoutParams(0, -2, 1); half.setMargins(8, 0, 8, 0);
             two.addView(fresh, half);
-            if (owner) {
+            {
                 TextView grade = Ui.card(this, "＋ إضافة صف", 0xFF64748B, 0xFF475569);
                 grade.setOnClickListener(v -> newGrade());
                 two.addView(grade, half);
@@ -453,6 +474,10 @@ public class Account extends Activity {
                 button("ربط بالكود", () -> { if (val(code).matches("[A-Za-z0-9]+")) db.collection("users").document(val(code)).update("teacherId", auth.getUid())
                     .addOnSuccessListener(x -> toast("تم ربط السكرتيرة")).addOnFailureListener(this::fail); });
             }
+            if (owner) {
+                LinearLayout team = new LinearLayout(this); team.setOrientation(LinearLayout.VERTICAL); box.addView(team);
+                secretaries(box, team);
+            }
             extras();
             timer.postDelayed(() -> { if (!(getCurrentFocus() instanceof EditText)) load(); }, 60000);
         }).addOnFailureListener(this::fail);
@@ -460,7 +485,7 @@ public class Account extends Activity {
     private void newGrade() {
         page("صف جديد");
         for (String g : GRADES) button(g, () ->
-            me.getReference().update("grades", FieldValue.arrayUnion(g)).addOnSuccessListener(x -> load()).addOnFailureListener(this::fail));
+            db.collection("users").document(str("teacherId")).update("grades", FieldValue.arrayUnion(g)).addOnSuccessListener(x -> load()).addOnFailureListener(this::fail));
         button("رجوع", this::load);
     }
     private void report(DocumentSnapshot g) {
@@ -483,7 +508,7 @@ public class Account extends Activity {
                 for (DocumentSnapshot e : absent) card(e.getString("name") + "\n📞 ولي الأمر: " + e.getString("parent"), 0xFF334155, 0xFF1E293B,
                     () -> startActivity(new Intent(Intent.ACTION_DIAL, android.net.Uri.parse("tel:" + e.getString("parent")))));
             } else text("الغياب بيظهر بعد ميعاد نهاية المحاضرة", 16);
-            if ("teacher".equals(str("role"))) {
+            {
                 button("✏️ تعديل المجموعة", () -> groupForm(g.getString("grade"), g));
                 card("🗑 حذف المجموعة", 0xFFEF4444, 0xFFBE123C, () -> new AlertDialog.Builder(this)
                     .setMessage("تحذف " + g.getString("name") + "؟ الطلاب هيرجعوا بدون مجموعة")
@@ -670,7 +695,20 @@ public class Account extends Activity {
                     .setNeutralButton("رجوع", null).show());
                 Ui.add(box, r);
             }
-            button("رجوع", this::load);
+            LinearLayout screen = box;
+            db.collection("users").whereEqualTo("role", "secretary").get().addOnSuccessListener(all -> {
+                if (screen != box) return;
+                text("📋 السكرتارية", 20);
+                for (DocumentSnapshot s : all) {
+                    String boss = "غير مرتبط";
+                    for (DocumentSnapshot t : q) if (t.getId().equals(s.getString("teacherId"))) boss = "مع " + t.getString("name");
+                    android.view.View r = Ui.row(this, "📋", s.getString("name"), secretaryWord(s).substring(2) + " • " + s.getString("phone") + "\n" + boss, null);
+                    r.setOnClickListener(v -> confirmDelete("حذف " + s.getString("name") + "؟", () ->
+                        s.getReference().delete().addOnSuccessListener(x -> teachers()).addOnFailureListener(this::fail)));
+                    Ui.add(box, r);
+                }
+                button("رجوع", this::load);
+            }).addOnFailureListener(this::fail);
         }).addOnFailureListener(this::fail);
     }
     private void students() {
@@ -703,10 +741,36 @@ public class Account extends Activity {
             button("رجوع", this::load);
         }).addOnFailureListener(this::fail);
     }
+    private void models(String p, String key, EditText into) {
+        if (key.isEmpty()) { toast("اكتب المفتاح الأول"); return; }
+        boolean gemini = p.equals("gemini");
+        new Thread(() -> {
+            List<String> names = new ArrayList<>();
+            try {
+                java.net.HttpURLConnection c = (java.net.HttpURLConnection) new java.net.URL(gemini
+                    ? "https://generativelanguage.googleapis.com/v1beta/models?pageSize=100"
+                    : "https://api.groq.com/openai/v1/models").openConnection();
+                c.setRequestProperty(gemini ? "x-goog-api-key" : "Authorization", (gemini ? "" : "Bearer ") + key);
+                org.json.JSONArray all = new org.json.JSONObject(new Scanner(c.getInputStream(), "UTF-8").useDelimiter("\\A").next())
+                    .getJSONArray(gemini ? "models" : "data");
+                for (int i = 0; i < all.length(); i++) {
+                    org.json.JSONObject m = all.getJSONObject(i);
+                    if (!gemini) names.add(m.getString("id"));
+                    else if (String.valueOf(m.opt("supportedGenerationMethods")).contains("generateContent"))
+                        names.add(m.getString("name").replace("models/", ""));
+                }
+            } catch (Exception e) { names.clear(); }
+            runOnUiThread(() -> {
+                if (names.isEmpty()) toast("المفتاح غلط أو مفيش اتصال");
+                else choose("الموديلات", names, i -> into.setText(names.get(i)));
+            });
+        }).start();
+    }
     private void keyForm(String p) {
         page("مفتاح " + p);
         EditText key = input("API key", InputType.TYPE_CLASS_TEXT);
-        EditText model = input("اسم النموذج (اختياري)", InputType.TYPE_CLASS_TEXT);
+        EditText model = input("اسم النموذج", InputType.TYPE_CLASS_TEXT);
+        button("📋 اختار من الموديلات", () -> models(p, val(key), model));
         button("حفظ", () -> {
             if (val(key).isEmpty()) return;
             Map<String, Object> m = new HashMap<>();

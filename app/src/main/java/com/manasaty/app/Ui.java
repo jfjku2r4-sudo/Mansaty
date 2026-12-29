@@ -31,6 +31,11 @@ class Ui {
         v.setBackground(g);
         return v;
     }
+    static void cardHeader(LinearLayout box, String title) {
+        TextView v = card((Activity) box.getContext(), "✨ " + title, 0xFF12123A, 0xFF7C3AED);
+        v.setTextSize(22); v.setTypeface(null, android.graphics.Typeface.BOLD); v.setPadding(40, 70, 40, 70);
+        add(box, v);
+    }
     static void header(LinearLayout box, String title) {
         Activity a = (Activity) box.getContext();
         TextView v = new TextView(a);
