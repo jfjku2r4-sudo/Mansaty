@@ -10,5 +10,6 @@
             </intent-filter>
         </activity>
         <activity android:name=".Account"/>
+        <activity android:name=".Ai" android:windowSoftInputMode="adjustResize"/>
     </application>
 </manifest>
