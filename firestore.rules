@@ -19,17 +19,39 @@ service cloud.firestore {
         && request.resource.data.approved == false && request.resource.data.group == ''
         && (request.resource.data.role != 'secretary' || request.resource.data.teacherId == '')
         && (request.resource.data.role != 'teacher' || request.resource.data.teacherId == id);
-      allow update: if (admin() && only('approved'))
+      allow update: if (request.auth.uid == id && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['photo', 'grade']) && request.resource.data.get('photo', '').size() < 200000)
+        || (admin() && only('approved'))
         || (request.auth.uid == id && teacher() && only('grades'))
         || (teacher() && resource.data.role == 'secretary' && resource.data.teacherId == ''
             && only('teacherId') && request.resource.data.teacherId == request.auth.uid)
         || (resource.data.role == 'student' && staffOf(resource.data.teacherId) && only('group'));
     }
     match /groups/{g} {
-      allow read: if signed() && staffOf(resource.data.teacherId);
+      allow read: if signed();
       allow create: if staffOf(request.resource.data.teacherId);
-      allow update: if staffOf(resource.data.teacherId) && only('count')
-        && request.resource.data.count <= resource.data.max;
+      allow update: if (staffOf(resource.data.teacherId) && only('count')
+          && request.resource.data.count <= resource.data.max)
+        || (teacher() && resource.data.teacherId == request.auth.uid
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'max', 'days', 'from', 'to'])
+          && request.resource.data.max >= resource.data.count);
+      allow delete: if teacher() && resource.data.teacherId == request.auth.uid;
+    }
+    match /config/{id} {
+      allow read: if signed();
+      allow write: if admin();
+    }
+    match /platforms/{id} {
+      allow read: if signed();
+      allow write: if admin();
+    }
+    match /enrollments/{id} {
+      allow get: if signed() && (id.split('_')[1] == request.auth.uid || staffOf(id.split('_')[0]));
+      allow list: if signed() && (resource.data.studentId == request.auth.uid || staffOf(resource.data.teacherId));
+      allow create: if signed() && request.resource.data.studentId == request.auth.uid
+        && id == request.resource.data.teacherId + '_' + request.auth.uid
+        && request.resource.data.group == '' && request.resource.data.present.size() == 0;
+      allow update: if staffOf(resource.data.teacherId)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['group', 'joined', 'present']);
     }
   }
 }
