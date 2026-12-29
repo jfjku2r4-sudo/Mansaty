@@ -94,7 +94,7 @@ public class Account extends Activity {
         button("حاول تاني", this::load);
         button("خروج", this::logout);
     }
-    private void logout() { auth.signOut(); me = null; login(); }
+    private void logout() { if (googleClient() != null) googleClient().signOut(); auth.signOut(); me = null; login(); }
 
     private void login() {
         page("منصاتي");
@@ -112,6 +112,11 @@ public class Account extends Activity {
         eye.setText("👁"); eye.setTextSize(18);
         eye.setOnClickListener(v -> pass.setInputType(pass.getInputType() == 129 ? 145 : 129));
         Ui.field(box, "🔒", pass, eye);
+        card("G   الدخول بحساب جوجل", 0xFF334155, 0xFF334155, this::google);
+        card("نسيت كلمة السر؟", 0xFF64748B, 0xFF475569, () -> new AlertDialog.Builder(this).setTitle("استرجاع الدخول")
+            .setMessage("لو ربطت حسابك بجوجل قبل كده، اضغط (الدخول بجوجل). لو لأ، كلم الدعم على واتساب.")
+            .setPositiveButton("واتساب", (d, w) -> startActivity(new Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://wa.me/201224982634"))))
+            .setNegativeButton("إغلاق", null).show());
         for (boolean isNew : new boolean[]{false, true})
             card(isNew ? "حساب جديد" : "دخول  ⎆", isNew ? 0xFF64748B : 0xFF2563EB, 0xFF7C3AED, () -> {
                 String p = val(phone), w = val(pass);
@@ -146,6 +151,8 @@ public class Account extends Activity {
         EditText name = input(st ? "الاسم رباعي" : "الاسم", InputType.TYPE_CLASS_TEXT);
         EditText parent = st ? input("رقم ولي الأمر", InputType.TYPE_CLASS_PHONE) : null;
         photoPicker("", false);
+        String mail = auth.getCurrentUser().getEmail();
+        EditText own = mail.endsWith("@manasaty.app") ? null : input("رقم تليفونك", InputType.TYPE_CLASS_PHONE);
         RadioGroup gender = new RadioGroup(this);
         gender.setOrientation(LinearLayout.HORIZONTAL);
         for (String g : new String[]{"ذكر", "أنثى"}) {
@@ -156,7 +163,7 @@ public class Account extends Activity {
         Ui.add(box, gender);
         Map<String, Object> m = new HashMap<>();
         m.put("role", role); m.put("approved", false); m.put("group", "");
-        m.put("phone", auth.getCurrentUser().getEmail().split("@")[0]);
+        m.put("phone", mail.split("@")[0]);
         m.put("teacherId", role.equals("teacher") ? auth.getUid() : "");
         Runnable save = () -> {
             if (val(name).isEmpty() || st && (val(name).split("\\s+").length < 4 || !val(parent).matches("01[0-9]{9}"))) {
@@ -165,6 +172,10 @@ public class Account extends Activity {
             RadioButton picked = gender.findViewById(gender.getCheckedRadioButtonId());
             if (picked == null) { toast("اختار ذكر أو أنثى"); return; }
             m.put("gender", picked.getText().toString());
+            if (own != null) {
+                if (!val(own).matches("01[0-9]{9}")) { toast("اكتب رقم تليفون صحيح"); return; }
+                m.put("phone", val(own));
+            }
             m.put("name", val(name)); m.put("photo", photo);
             if (st) m.put("parent", val(parent));
             db.collection("users").document(auth.getUid()).set(m).addOnSuccessListener(x -> load()).addOnFailureListener(this::fail);
@@ -199,35 +210,100 @@ public class Account extends Activity {
     private static List<?> present(DocumentSnapshot e) { List<?> p = (List<?>) e.get("present"); return p == null ? new ArrayList<>() : p; }
 
     private void student() {
-        page("أهلاً " + str("name"));
+        page("أهلاً " + str("name") + " 👋");
         db.collection("enrollments").whereEqualTo("studentId", auth.getUid()).get().addOnSuccessListener(q -> {
             text("📚 مدرسينك", 20);
-            for (DocumentSnapshot e : q) card("👨‍🏫 " + e.getString("teacherName") + "\n" + e.getString("grade"), 0xFF0EA5E9, 0xFF6366F1, () -> stats(e));
-            button("➕ إضافة مدرس", this::addTeacher);
-            text("وري الكود ده للمدرس أو السكرتيرة عند الحضور", 16);
+            for (DocumentSnapshot e : q) {
+                android.view.View r = Ui.row(this, "👨‍🏫", e.getString("teacherName"), e.getString("grade") + "  •  اضغط لنسبة الحضور", null);
+                r.setOnClickListener(v -> stats(e));
+                Ui.add(box, r);
+            }
+            TextView plus = new TextView(this); plus.setText("＋"); plus.setTextSize(26); plus.setTextColor(0xFF4F46E5);
+            android.view.View add = Ui.row(this, "👩‍🏫", "إضافة مدرس جديد", null, plus);
+            add.setOnClickListener(v -> addTeacher());
+            Ui.add(box, add);
+            text("وري الكود ده للمدرس أو السكرتيرة عند الحضور", 15);
             qr("S:");
-            button("🖼 تغيير صورتي", () -> { saveNow = true; pick(); });
-            card("خروج", 0xFF64748B, 0xFF475569, this::logout);
+            extras();
         }).addOnFailureListener(this::fail);
     }
     private void addTeacher() {
         db.collection("users").whereEqualTo("role", "teacher").whereEqualTo("approved", true).get().addOnSuccessListener(q -> {
-            List<String> names = new ArrayList<>();
-            for (DocumentSnapshot d : q) names.add(d.getString("name"));
-            choose("المدرس", names, i -> {
-                DocumentSnapshot t = q.getDocuments().get(i);
-                List<String> grades = (List<String>) t.get("grades");
-                choose("الصف", grades == null ? new ArrayList<>() : grades, g -> {
-                    Map<String, Object> m = new HashMap<>();
-                    m.put("teacherId", t.getId()); m.put("teacherName", names.get(i)); m.put("studentId", auth.getUid());
-                    m.put("name", str("name")); m.put("phone", str("phone")); m.put("parent", str("parent"));
-                    m.put("grade", grades.get(g)); m.put("group", ""); m.put("joined", ""); m.put("present", new ArrayList<>());
-                    db.collection("enrollments").document(t.getId() + "_" + auth.getUid()).set(m)
-                        .addOnSuccessListener(x -> load()).addOnFailureListener(x -> toast("المدرس ده متضاف قبل كده"));
-                });
+            Dialog sheet = new Dialog(this);
+            sheet.requestWindowFeature(android.view.Window.FEATURE_NO_TITLE);
+            LinearLayout page = box, col = new LinearLayout(this), list = new LinearLayout(this);
+            col.setOrientation(LinearLayout.VERTICAL); col.setPadding(40, 32, 40, 32);
+            list.setOrientation(LinearLayout.VERTICAL);
+            box = col;
+            title("اختر المدرس");
+            EditText search = new EditText(this); search.setHint("ابحث");
+            Ui.field(col, "🔍", search, null);
+            ScrollView scroll = new ScrollView(this); scroll.addView(list);
+            col.addView(scroll, new LinearLayout.LayoutParams(-1, 600));
+            DocumentSnapshot[] picked = {null};
+            List<RadioButton> radios = new ArrayList<>();
+            for (DocumentSnapshot t : q) {
+                RadioButton rb = new RadioButton(this);
+                LinearLayout r = Ui.row(this, "", t.getString("name"), null, rb);
+                r.removeViewAt(0);
+                r.addView(Ui.avatar(this, t.getString("photo"), 120), 0);
+                android.view.View.OnClickListener on = v -> { for (RadioButton o : radios) o.setChecked(o == rb); picked[0] = t; };
+                r.setOnClickListener(on); rb.setOnClickListener(on);
+                radios.add(rb); r.setTag(t.getString("name")); Ui.add(list, r);
+            }
+            search.addTextChangedListener(new android.text.TextWatcher() {
+                @Override public void beforeTextChanged(CharSequence c, int x, int y, int z) { }
+                @Override public void afterTextChanged(android.text.Editable e) { }
+                @Override public void onTextChanged(CharSequence c, int x, int y, int z) {
+                    for (int i = 0; i < list.getChildCount(); i++) {
+                        android.view.View r = list.getChildAt(i);
+                        r.setVisibility(String.valueOf(r.getTag()).contains(c.toString().trim()) ? android.view.View.VISIBLE : android.view.View.GONE);
+                    }
+                }
             });
+            button("تأكيد الاختيار", () -> {
+                if (picked[0] == null) { toast("اختار مدرس"); return; }
+                sheet.dismiss();
+                enroll(picked[0]);
+            });
+            card("إلغاء", 0xFF64748B, 0xFF475569, sheet::dismiss);
+            box = page;
+            sheet.setContentView(col);
+            sheet.show();
+            sheet.getWindow().setLayout(-1, -2);
+            sheet.getWindow().setGravity(android.view.Gravity.BOTTOM);
         }).addOnFailureListener(this::fail);
     }
+    private void enroll(DocumentSnapshot t) {
+        List<String> grades = (List<String>) t.get("grades");
+        choose("الصف", grades == null ? new ArrayList<>() : grades, g -> {
+            Map<String, Object> m = new HashMap<>();
+            m.put("teacherId", t.getId()); m.put("teacherName", t.getString("name")); m.put("studentId", auth.getUid());
+            m.put("name", str("name")); m.put("phone", str("phone")); m.put("parent", str("parent"));
+            m.put("grade", grades.get(g)); m.put("group", ""); m.put("joined", ""); m.put("present", new ArrayList<>());
+            db.collection("enrollments").document(t.getId() + "_" + auth.getUid()).set(m)
+                .addOnSuccessListener(x -> load()).addOnFailureListener(x -> toast("المدرس ده متضاف قبل كده"));
+        });
+    }
+    private void extras() {
+        card("🖼 تغيير صورتي", 0xFF64748B, 0xFF475569, () -> { saveNow = true; pick(); });
+        boolean linked = false;
+        for (com.google.firebase.auth.UserInfo i : auth.getCurrentUser().getProviderData()) linked |= "google.com".equals(i.getProviderId());
+        if (!linked) card("G  ربط حساب جوجل (لاسترجاع الدخول)", 0xFF64748B, 0xFF475569, this::google);
+        card("خروج", 0xFFEF4444, 0xFFBE123C, this::logout);
+    }
+    private com.google.android.gms.auth.api.signin.GoogleSignInClient googleClient() {
+        int id = getResources().getIdentifier("default_web_client_id", "string", getPackageName());
+        if (id == 0) return null;
+        return com.google.android.gms.auth.api.signin.GoogleSignIn.getClient(this,
+            new com.google.android.gms.auth.api.signin.GoogleSignInOptions.Builder(com.google.android.gms.auth.api.signin.GoogleSignInOptions.DEFAULT_SIGN_IN)
+                .requestIdToken(getString(id)).requestEmail().build());
+    }
+    private void google() {
+        if (googleClient() == null) { toast("دخول جوجل لسه ما اتفعلش في Firebase"); return; }
+        startActivityForResult(googleClient().getSignInIntent(), 9);
+    }
+
     private void stats(DocumentSnapshot e) {
         if ("".equals(e.getString("group"))) { toast("لسه ما اتحددتلكش مجموعة"); return; }
         db.collection("groups").document(e.getString("group")).get().addOnSuccessListener(g -> {
@@ -272,25 +348,32 @@ public class Account extends Activity {
     private void dashboard(String title) {
         db.collection("groups").whereEqualTo("teacherId", str("teacherId")).get().addOnSuccessListener(q -> {
             page(title);
-            card("📷 مسح كود (تسجيل حضور)", 0xFF10B981, 0xFF0EA5E9, this::scan);
+            button("📷  مسح كود (تسجيل حضور)", this::scan);
             for (DocumentSnapshot g : q) {
-                String head = g.getString("name") + " | " + g.getString("grade") + " | " + g.getLong("count") + "/" + g.getLong("max") + "\n" + schedule(g);
-                int from = 0xFF334155, to = 0xFF334155;
+                String status = "اضغط للتقرير";
                 if (onDay(g, Calendar.getInstance())) {
-                    int n = mins(now()), a = mins(g.getString("from")), b = mins(g.getString("to"));
-                    if (n < a) head += "\n⏳ تبدأ بعد " + span(a - n);
-                    else if (n < b) { head += "\n🟢 شغالة، باقي " + span(b - n); from = 0xFF059669; to = 0xFF10B981; }
-                    else { head += "\n🔔 المحاضرة خلصت، اضغط للتقرير"; from = 0xFFEA580C; to = 0xFFDB2777; }
+                    int n = mins(now()), from = mins(g.getString("from")), to = mins(g.getString("to"));
+                    status = n < from ? "⏳ تبدأ بعد " + span(from - n) : n < to ? "🟢 شغالة، باقي " + span(to - n) : "🔔 المحاضرة خلصت، اضغط للتقرير";
                 }
-                card(head, from, to, () -> report(g));
+                android.view.View r = Ui.row(this, "👥", g.getString("name") + " | " + g.getString("grade"),
+                    "📅 " + schedule(g) + "\n👤 " + g.getLong("count") + "/" + g.getLong("max") + "\n" + status, null);
+                r.setOnClickListener(v -> report(g));
+                Ui.add(box, r);
             }
-            button("➕ مجموعة جديدة", this::newGroup);
-            if ("teacher".equals(str("role"))) {
-                button("📘 إضافة صف", this::newGrade);
-                button("🔗 ربط سكرتيرة", this::scan);
+            boolean owner = "teacher".equals(str("role"));
+            LinearLayout two = new LinearLayout(this);
+            TextView fresh = Ui.card(this, "＋ مجموعة جديدة", 0xFF4F46E5, 0xFF7C3AED);
+            fresh.setOnClickListener(v -> newGroup());
+            LinearLayout.LayoutParams half = new LinearLayout.LayoutParams(0, -2, 1); half.setMargins(8, 0, 8, 0);
+            two.addView(fresh, half);
+            if (owner) {
+                TextView grade = Ui.card(this, "＋ إضافة صف", 0xFF64748B, 0xFF475569);
+                grade.setOnClickListener(v -> newGrade());
+                two.addView(grade, half);
             }
-            button("🖼 تغيير صورتي", () -> { saveNow = true; pick(); });
-            card("خروج", 0xFF64748B, 0xFF475569, this::logout);
+            Ui.add(box, two);
+            if (owner) card("🔗 ربط سكرتيرة", 0xFF64748B, 0xFF475569, this::scan);
+            extras();
             timer.postDelayed(this::load, 60000);
         }).addOnFailureListener(this::fail);
     }
@@ -372,6 +455,16 @@ public class Account extends Activity {
     }
     private void scan() { new IntentIntegrator(this).setOrientationLocked(false).setBeepEnabled(true).initiateScan(); }
     @Override protected void onActivityResult(int rq, int rs, Intent data) {
+        if (rq == 9) {
+            try {
+                com.google.firebase.auth.AuthCredential c = com.google.firebase.auth.GoogleAuthProvider.getCredential(
+                    com.google.android.gms.auth.api.signin.GoogleSignIn.getSignedInAccountFromIntent(data)
+                        .getResult(com.google.android.gms.common.api.ApiException.class).getIdToken(), null);
+                (auth.getCurrentUser() == null ? auth.signInWithCredential(c) : auth.getCurrentUser().linkWithCredential(c))
+                    .addOnSuccessListener(x -> load()).addOnFailureListener(this::fail);
+            } catch (com.google.android.gms.common.api.ApiException e) { toast("فشل دخول جوجل: " + e.getStatusCode()); }
+            return;
+        }
         if (rq == 7) {
             if (rs != RESULT_OK || data == null) return;
             try {
