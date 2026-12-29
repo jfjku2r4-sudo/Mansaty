@@ -1,6 +1,7 @@
 {
   "project_info": {
     "project_number": "166680782576",
+    "firebase_url": "https://com-manasaty-app-default-rtdb.firebaseio.com",
     "project_id": "com-manasaty-app",
     "storage_bucket": "com-manasaty-app.firebasestorage.app"
   },
@@ -12,7 +13,20 @@
           "package_name": "com.manasaty.app"
         }
       },
-      "oauth_client": [],
+      "oauth_client": [
+        {
+          "client_id": "166680782576-06n5o1i00okjrfuv327to2q45vug5nkt.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.manasaty.app",
+            "certificate_hash": "7aaff248f8c43a824d2d287f05c7de52ba5c0f19"
+          }
+        },
+        {
+          "client_id": "166680782576-6oadbs3rq29a8kupq2o2q0igeli1kcqf.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
       "api_key": [
         {
           "current_key": "AIzaSyB3bEIbjlu3VgJ41yHzTjQTC3KpdYoUlO0"
@@ -20,7 +34,12 @@
       ],
       "services": {
         "appinvite_service": {
-          "other_platform_oauth_client": []
+          "other_platform_oauth_client": [
+            {
+              "client_id": "166680782576-6oadbs3rq29a8kupq2o2q0igeli1kcqf.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
         }
       }
     }
