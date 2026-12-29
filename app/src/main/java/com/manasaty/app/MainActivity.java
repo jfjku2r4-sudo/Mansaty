@@ -115,12 +115,23 @@ public class MainActivity extends Activity {
             grid.addView(c, lp);
         }
     }
+    private void row(LinearLayout box, String icon, String text, View end, Runnable action) {
+        View r = Ui.row(this, icon, text, null, end);
+        r.setOnClickListener(v -> action.run());
+        Ui.add(box, r);
+    }
+    private TextView arrow() {
+        TextView a = new TextView(this); a.setText("‹"); a.setTextSize(24); a.setTextColor(0xFF94A3B8); return a;
+    }
     private void showSettings() {
         sub = true;
         LinearLayout box = page(t("الإعدادات", "Settings"));
-        button(box, t("English", "العربية"), 0xFF2563EB, () -> flip("en"));
-        button(box, t("الوضع الداكن / الفاتح", "Dark / Light mode"), 0xFF475569, () -> flip("dark"));
-        button(box, t("البحث عن تحديث", "Check for update"), 0xFF059669, () -> checkUpdate(false));
+        row(box, "🌐", t("اللغة / English", "Language / العربية"), arrow(), () -> flip("en"));
+        Switch mode = new Switch(this);
+        mode.setChecked(prefs().getBoolean("dark", false)); mode.setClickable(false);
+        row(box, "🌙", t("الوضع الداكن / الفاتح", "Dark / Light mode"), mode, () -> flip("dark"));
+        row(box, "🔄", t("البحث عن تحديث", "Check for update"), arrow(), () -> checkUpdate(false));
+        row(box, "❓", t("مركز المساعدة والدعم", "Help and support"), arrow(), () -> link("https://wa.me/201224982634"));
     }
     private void flip(String key) {
         prefs().edit().putBoolean(key, !prefs().getBoolean(key, false)).apply();
@@ -129,19 +140,24 @@ public class MainActivity extends Activity {
     private void showDeveloper() {
         sub = true;
         LinearLayout box = page(t("المطور", "Developer"));
-        image(box, R.drawable.developer);
-        View photo = box.getChildAt(box.getChildCount() - 1);
-        ((ImageView) photo).setScaleType(ImageView.ScaleType.CENTER_CROP);
+        ImageView photo = new ImageView(this);
+        photo.setImageResource(R.drawable.developer); photo.setScaleType(ImageView.ScaleType.CENTER_CROP);
         photo.setOutlineProvider(new ViewOutlineProvider() {
             @Override public void getOutline(View v, android.graphics.Outline o) { o.setOval(0, 0, v.getWidth(), v.getHeight()); }
         });
-        photo.setClipToOutline(true);
+        photo.setClipToOutline(true); photo.setElevation(16);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(330, 330);
+        lp.topMargin = -130;
+        box.addView(photo, lp);
         TextView who = new TextView(this);
-        who.setText("م. محمد عبد الله محمد احمد\nمطور التطبيق"); who.setTextSize(18); who.setTextColor(fg()); who.setGravity(Gravity.CENTER);
+        who.setText(t("م. محمد عبد الله محمد احمد\nمطور التطبيق", "Eng. Mohammed Abdullah\nApp developer"));
+        who.setTextSize(18); who.setTextColor(fg()); who.setGravity(Gravity.CENTER); who.setPadding(0, 24, 0, 24);
         box.addView(who);
-        button(box, "Facebook", 0xFF1877F2, () -> link("https://www.facebook.com/share/1A3KmfMEGo/"));
-        button(box, "WhatsApp", 0xFF16A34A, () -> link("https://wa.me/201224982634"));
-        button(box, "Instagram", 0xFFC13584, () -> link("https://www.instagram.com/mohammed2751794"));
+        button(box, "ⓕ  Facebook", 0xFF1877F2, () -> link("https://www.facebook.com/share/1A3KmfMEGo/"));
+        button(box, "✆  WhatsApp", 0xFF22C55E, () -> link("https://wa.me/201224982634"));
+        TextView insta = Ui.card(this, "◎  Instagram", 0xFF7C3AED, 0xFFF97316);
+        insta.setOnClickListener(v -> link("https://www.instagram.com/mohammed2751794"));
+        Ui.add(box, insta);
     }
     private void checkUpdate(boolean silent) {
         final String repo = BuildConfig.REPO;

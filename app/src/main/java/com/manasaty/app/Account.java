@@ -98,12 +98,22 @@ public class Account extends Activity {
 
     private void login() {
         page("منصاتي");
-        text("🎓📚\nتسجيل الدخول", 28);
-        ((TextView) box.getChildAt(box.getChildCount() - 1)).setGravity(android.view.Gravity.CENTER);
-        EditText phone = input("رقم الهاتف", InputType.TYPE_CLASS_PHONE);
-        EditText pass = input("كلمة السر (6 على الأقل)", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        TextView art = new TextView(this);
+        art.setText("📄   ✨\n📚 🎓 🪴"); art.setTextSize(44); art.setGravity(android.view.Gravity.CENTER);
+        art.setBackground(Ui.round(0x224F46E5, 0x227C3AED));
+        Ui.add(box, art);
+        title("تسجيل الدخول");
+        EditText phone = new EditText(this);
+        phone.setHint("رقم الهاتف"); phone.setInputType(InputType.TYPE_CLASS_PHONE);
+        Ui.field(box, "📱", phone, null);
+        EditText pass = new EditText(this);
+        pass.setHint("كلمة السر (6 على الأقل)"); pass.setInputType(129);
+        TextView eye = new TextView(this);
+        eye.setText("👁"); eye.setTextSize(18);
+        eye.setOnClickListener(v -> pass.setInputType(pass.getInputType() == 129 ? 145 : 129));
+        Ui.field(box, "🔒", pass, eye);
         for (boolean isNew : new boolean[]{false, true})
-            card(isNew ? "حساب جديد" : "دخول", isNew ? 0xFF64748B : 0xFF2563EB, 0xFF7C3AED, () -> {
+            card(isNew ? "حساب جديد" : "دخول  ⎆", isNew ? 0xFF64748B : 0xFF2563EB, 0xFF7C3AED, () -> {
                 String p = val(phone), w = val(pass);
                 if (!p.matches("01[0-9]{9}") || w.length() < 6) { toast("اكتب رقم صحيح وكلمة سر من 6"); return; }
                 String mail = p + "@manasaty.app";
@@ -111,13 +121,24 @@ public class Account extends Activity {
                     .addOnSuccessListener(x -> load()).addOnFailureListener(this::fail);
             });
     }
+    private void title(String s) {
+        TextView t = new TextView(this);
+        t.setText(s); t.setTextSize(24); t.setGravity(android.view.Gravity.CENTER); t.setPadding(0, 24, 0, 24);
+        t.setTypeface(null, android.graphics.Typeface.BOLD);
+        box.addView(t);
+    }
 
     private void signup() {
-        page("اختار نوع الحساب");
-        card("🎓  طالب", 0xFF334155, 0xFF334155, () -> form("student"));
-        card("👨‍🏫  مدرس", 0xFF334155, 0xFF334155, () -> form("teacher"));
-        card("📋  سكرتيرة", 0xFF334155, 0xFF334155, () -> form("secretary"));
-        button("خروج", this::logout);
+        page("منصاتي");
+        title("🎓\nاختار نوع الحساب");
+        String[][] types = {{"student", "🎓", "طالب", "سجّل حضورك وتابع غيابك"}, {"teacher", "👨‍🏫", "مدرس", "نظّم مجموعاتك ومواعيدك"},
+            {"secretary", "📋", "سكرتيرة", "سجّل الحضور مع المدرس"}};
+        for (String[] t : types) {
+            android.view.View r = Ui.row(this, t[1], t[2], t[3], null);
+            r.setOnClickListener(v -> form(t[0]));
+            Ui.add(box, r);
+        }
+        card("خروج / رجوع", 0xFF64748B, 0xFF475569, this::logout);
     }
     private void form(String role) {
         page("بياناتك");

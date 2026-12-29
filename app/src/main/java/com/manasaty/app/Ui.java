@@ -74,6 +74,45 @@ class Ui {
         b.compress(android.graphics.Bitmap.CompressFormat.JPEG, 75, out);
         return android.util.Base64.encodeToString(out.toByteArray(), android.util.Base64.NO_WRAP);
     }
+    static LinearLayout row(Activity a, String icon, String title, String sub, View end) {
+        boolean d = dark(a);
+        LinearLayout r = new LinearLayout(a);
+        r.setLayoutDirection(View.LAYOUT_DIRECTION_RTL); r.setGravity(Gravity.CENTER_VERTICAL);
+        r.setPadding(36, 36, 36, 36); r.setElevation(8);
+        GradientDrawable g = new GradientDrawable();
+        g.setColor(d ? 0xFF1E293B : 0xFFFFFFFF); g.setCornerRadius(32); g.setStroke(2, 0x226366F1);
+        r.setBackground(g);
+        TextView i = new TextView(a);
+        i.setText(icon); i.setTextSize(22); i.setGravity(Gravity.CENTER); i.setBackground(round(0x226366F1, 0x227C3AED));
+        r.addView(i, new LinearLayout.LayoutParams(120, 120));
+        LinearLayout col = new LinearLayout(a);
+        col.setOrientation(LinearLayout.VERTICAL); col.setPadding(36, 0, 36, 0);
+        for (String s : new String[]{title, sub}) {
+            if (s == null) continue;
+            TextView t = new TextView(a);
+            boolean main = col.getChildCount() == 0;
+            t.setText(s); t.setTextSize(main ? 17 : 13);
+            t.setTextColor(main ? (d ? 0xFFF1F5F9 : 0xFF0F172A) : 0xFF94A3B8);
+            if (main) t.setTypeface(null, android.graphics.Typeface.BOLD);
+            col.addView(t);
+        }
+        r.addView(col, new LinearLayout.LayoutParams(0, -2, 1));
+        if (end != null) r.addView(end);
+        return r;
+    }
+    static void field(LinearLayout box, String icon, EditText e, View end) {
+        Activity a = (Activity) box.getContext();
+        LinearLayout r = new LinearLayout(a);
+        r.setLayoutDirection(View.LAYOUT_DIRECTION_RTL); r.setGravity(Gravity.CENTER_VERTICAL); r.setPadding(36, 12, 36, 12);
+        GradientDrawable g = new GradientDrawable();
+        g.setColor(dark(a) ? 0xFF1E293B : 0xFFFFFFFF); g.setCornerRadius(28); g.setStroke(2, 0x556366F1);
+        r.setBackground(g);
+        TextView i = new TextView(a); i.setText(icon); i.setTextSize(18); r.addView(i);
+        e.setBackground(null); e.setTextDirection(View.TEXT_DIRECTION_RTL);
+        r.addView(e, new LinearLayout.LayoutParams(0, -2, 1));
+        if (end != null) r.addView(end);
+        add(box, r);
+    }
     static View ring(Activity a, final int percent) {
         return new View(a) {
             @Override protected void onDraw(android.graphics.Canvas c) {
