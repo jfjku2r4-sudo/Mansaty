@@ -402,8 +402,9 @@ public class Account extends Activity {
         boolean ok = Boolean.TRUE.equals(me.getBoolean("approved"));
         if (ok) { dashboard("المدرس: " + str("name")); return; }
         page("المدرس: " + str("name"));
-        text("حسابك مستني موافقة الأدمن", 18);
-        button("تحديث", this::load);
+        card("🕒\n\nحسابك مستني موافقة الأدمن\nقيد المراجعة", 0xFFF59E0B, 0xFFEA580C, null);
+        card("سيتم تفعيل حسابك بعد مراجعة البيانات", 0xFF334155, 0xFF334155, null);
+        button("🔄 تحديث الحالة", this::load);
         button("خروج", this::logout);
     }
     private void secretary() {
@@ -636,28 +637,83 @@ public class Account extends Activity {
     }
     private void admin() {
         page("الأدمن");
-        button("🌐 المنصات وصور المدرسين", this::platforms);
-        button("🤖 إعدادات AI", () -> choose("➕ إضافة مفتاح", Arrays.asList("Gemini", "Groq"), i -> {
-            String p = i == 0 ? "gemini" : "groq";
-            page("مفتاح " + p);
-            EditText key = input("API key", InputType.TYPE_CLASS_TEXT);
-            EditText model = input("اسم النموذج (اختياري)", InputType.TYPE_CLASS_TEXT);
-            button("حفظ", () -> {
-                if (val(key).isEmpty()) return;
-                Map<String, Object> m = new HashMap<>();
-                m.put(p, FieldValue.arrayUnion(val(key)));
-                if (!val(model).isEmpty()) m.put(p + "Model", val(model));
-                db.collection("config").document("ai").set(m, SetOptions.merge()).addOnSuccessListener(x -> load()).addOnFailureListener(this::fail);
-            });
-            button("رجوع", this::load);
-        }));
+        String[] names = {"👨‍🏫\n\nالمدرسين\nوالاشتراكات", "🤖\n\nإعدادات AI", "🎓\n\nالمستخدمين", "🌐\n\nالمنصات"};
+        Runnable[] go = {this::teachers, this::aiSettings, this::students, this::platforms};
+        LinearLayout row = null;
+        for (int i = 0; i < 4; i++) {
+            if (i % 2 == 0) { row = new LinearLayout(this); Ui.add(box, row); }
+            final Runnable open = go[i];
+            TextView square = Ui.card(this, names[i], 0xFF334155, 0xFF334155);
+            square.setOnClickListener(v -> open.run());
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, 440, 1);
+            lp.setMargins(14, 0, 14, 0);
+            row.addView(square, lp);
+        }
+        card("خروج", 0xFFEF4444, 0xFFBE123C, this::logout);
+    }
+    private void confirmDelete(String message, Runnable yes) {
+        new AlertDialog.Builder(this).setMessage(message).setPositiveButton("نعم", (d, w) -> yes.run()).setNegativeButton("لا", null).show();
+    }
+    private void teachers() {
         db.collection("users").whereEqualTo("role", "teacher").get().addOnSuccessListener(q -> {
+            page("المدرسين والاشتراكات");
             for (DocumentSnapshot t : q) {
                 boolean ok = Boolean.TRUE.equals(t.getBoolean("approved"));
-                button(t.getString("name") + " - " + t.getString("phone") + (ok ? " ✓ (إيقاف)" : " (موافقة)"), () ->
-                    t.getReference().update("approved", !ok).addOnSuccessListener(x -> load()).addOnFailureListener(this::fail));
+                String name = t.getString("name");
+                android.view.View r = Ui.row(this, ok ? "✅" : "⏳", name,
+                    t.getString("phone") + "\n" + (t.getString("subject") == null ? "" : t.getString("subject")) + (ok ? "\nمشترك" : "\nطالب اشتراك"), null);
+                r.setOnClickListener(v -> new AlertDialog.Builder(this).setTitle(name)
+                    .setPositiveButton(ok ? "إيقاف" : "موافقة", (d, w) -> t.getReference().update("approved", !ok)
+                        .addOnSuccessListener(x -> teachers()).addOnFailureListener(this::fail))
+                    .setNegativeButton(ok ? "حذف" : "رفض", (d, w) -> confirmDelete("متأكد؟ " + name, () ->
+                        t.getReference().delete().addOnSuccessListener(x -> teachers()).addOnFailureListener(this::fail)))
+                    .setNeutralButton("رجوع", null).show());
+                Ui.add(box, r);
             }
-            button("خروج", this::logout);
+            button("رجوع", this::load);
         }).addOnFailureListener(this::fail);
+    }
+    private void students() {
+        db.collection("users").whereEqualTo("role", "student").get().addOnSuccessListener(q -> {
+            page("الطلاب (" + q.size() + ")");
+            for (DocumentSnapshot u : q) {
+                android.view.View r = Ui.row(this, "🎓", u.getString("name"), u.getString("phone") + " • " + (u.getString("grade") == null ? "" : u.getString("grade")), null);
+                r.setOnClickListener(v -> confirmDelete("حذف " + u.getString("name") + "؟", () ->
+                    u.getReference().delete().addOnSuccessListener(x -> students()).addOnFailureListener(this::fail)));
+                Ui.add(box, r);
+            }
+            button("رجوع", this::load);
+        }).addOnFailureListener(this::fail);
+    }
+    private void aiSettings() {
+        DocumentReference ref = db.collection("config").document("ai");
+        ref.get().addOnSuccessListener(d -> {
+            page("إعدادات AI");
+            button("➕ إضافة مفتاح", () -> choose("النموذج", Arrays.asList("Gemini", "Groq"), i -> keyForm(i == 0 ? "gemini" : "groq")));
+            for (String p : new String[]{"gemini", "groq"}) {
+                List<?> keys = (List<?>) d.get(p);
+                if (keys == null) continue;
+                for (Object k : keys) {
+                    String key = String.valueOf(k);
+                    card(p + "  ••••" + key.substring(Math.max(0, key.length() - 4)), 0xFF334155, 0xFF334155, () ->
+                        confirmDelete("حذف المفتاح ده؟", () -> ref.update(p, FieldValue.arrayRemove(key))
+                            .addOnSuccessListener(x -> aiSettings()).addOnFailureListener(this::fail)));
+                }
+            }
+            button("رجوع", this::load);
+        }).addOnFailureListener(this::fail);
+    }
+    private void keyForm(String p) {
+        page("مفتاح " + p);
+        EditText key = input("API key", InputType.TYPE_CLASS_TEXT);
+        EditText model = input("اسم النموذج (اختياري)", InputType.TYPE_CLASS_TEXT);
+        button("حفظ", () -> {
+            if (val(key).isEmpty()) return;
+            Map<String, Object> m = new HashMap<>();
+            m.put(p, FieldValue.arrayUnion(val(key)));
+            if (!val(model).isEmpty()) m.put(p + "Model", val(model));
+            db.collection("config").document("ai").set(m, SetOptions.merge()).addOnSuccessListener(x -> aiSettings()).addOnFailureListener(this::fail);
+        });
+        button("رجوع", this::aiSettings);
     }
 }
