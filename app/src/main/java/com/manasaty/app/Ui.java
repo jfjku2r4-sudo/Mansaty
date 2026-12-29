@@ -136,16 +136,16 @@ class Ui {
         LinearLayout bar = new LinearLayout(a);
         bar.setBackgroundColor(dark(a) ? 0xFF1E293B : 0xFFFFFFFF);
         bar.setElevation(24);
-        String[] names = en ? new String[]{"🎓\nPlatforms", "👤\nAccount", "⚙️\nSettings", "💻\nDeveloper"}
-            : new String[]{"🎓\nالمنصات", "👤\nحسابي", "⚙️\nالإعدادات", "💻\nالمطور"};
-        for (int i = 0; i < 4; i++) {
+        String[] names = en ? new String[]{"🎓\nPlatforms", "👤\nAccount", "⚙️\nSettings", "💻\nDeveloper", "🤖\nAI"}
+            : new String[]{"🎓\nالمنصات", "👤\nحسابي", "⚙️\nالإعدادات", "💻\nالمطور", "🤖\nAI"};
+        for (int i = 0; i < 5; i++) {
             final int tab = i;
             TextView v = new TextView(a);
             v.setText(names[i]); v.setGravity(Gravity.CENTER); v.setTextSize(13); v.setPadding(0, 18, 0, 18);
             v.setTextColor(i == selected ? 0xFF3B82F6 : 0xFF94A3B8);
             v.setOnClickListener(x -> {
                 if (tab == selected) return;
-                a.startActivity(new Intent(a, tab == 1 ? Account.class : MainActivity.class).putExtra("tab", tab));
+                a.startActivity(new Intent(a, tab == 4 ? Ai.class : tab == 1 ? Account.class : MainActivity.class).putExtra("tab", tab));
                 a.finish();
             });
             bar.addView(v, new LinearLayout.LayoutParams(0, -2, 1));
