@@ -36,7 +36,16 @@ public class Account extends Activity {
         s.setBackgroundColor(Ui.dark(this) ? 0xFF0F172A : 0xFFF8FAFC);
         setContentView(auth.getCurrentUser() == null ? s : Ui.frame(this, s, 1));
         if (title.equals("منصاتي") || title.startsWith("المدرس:") || title.startsWith("السكرتير")) Ui.header(box, title); else Ui.cardHeader(box, title);
-        if (me != null && me.getString("photo") != null && !me.getString("photo").isEmpty()) box.addView(Ui.avatar(this, me.getString("photo"), 220));
+        String face = me == null ? null : me.getString("photo");
+        if (face != null && !face.isEmpty()) {
+            android.graphics.drawable.Drawable d = Ui.avatar(this, face, 1).getDrawable();
+            if (d instanceof android.graphics.drawable.BitmapDrawable) {
+                androidx.core.graphics.drawable.RoundedBitmapDrawable round = androidx.core.graphics.drawable.RoundedBitmapDrawableFactory
+                    .create(getResources(), ((android.graphics.drawable.BitmapDrawable) d).getBitmap());
+                round.setCircular(true); round.setBounds(0, 0, 110, 110);
+                ((TextView) box.getChildAt(box.getChildCount() - 1)).setCompoundDrawables(null, null, round, null);
+            }
+        }
         box.setAlpha(0); box.animate().alpha(1).setDuration(350);
     }
     private String photo = "";

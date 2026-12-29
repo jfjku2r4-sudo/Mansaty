@@ -73,7 +73,6 @@ public class MainActivity extends Activity {
     private void showHome() {
         sub = false;
         LinearLayout box = page(t("منصاتي", "My Platforms"));
-        image(box, R.drawable.app_icon);
         EditText search = new EditText(this);
         search.setHint(t("🔍 ابحث عن مدرس", "🔍 Search")); search.setTextColor(fg()); search.setHintTextColor(0xFF94A3B8);
         search.setSingleLine(); search.setPadding(40, 36, 40, 36);
